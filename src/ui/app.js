@@ -550,25 +550,6 @@ function chainRole(lin,locus){
   if(lin==='ab') return locus==='TRB'?'beta':'alpha';
   return locus==='TRD'?'delta':'gamma';
 }
-function renderTranslationRows(mol){
-  let h='';
-  for(let rowStart=0; rowStart<mol.length; rowStart+=60){
-    const row=mol.slice(rowStart,rowStart+60);
-    const dna=[];
-    const aa=[];
-    for(let i=0;i<row.length;i+=3){
-      const nts=row.slice(i,i+3);
-      dna.push(`<span class="codon">${nts.map(n=>`<span class="b${n.src}">${n.b}</span>`).join('')}</span>`);
-      if(nts.length===3){
-        const c=toStr(nts), a=CODONS[c]||'X', cls=aaClassFor(mol,rowStart+i);
-        aa.push(`<span class="codon ${cls} ${a==='*'?'aaStop':''}">${a}</span>`);
-      } else aa.push(`<span class="codon"></span>`);
-    }
-    h += `<div class="dna codonRow"><b>${String(rowStart+1).padStart(4,' ')} DNA </b>${dna.join(' ')}</div>`;
-    h += `<div class="dna codonRow"><b>${String(Math.floor(rowStart/3)+1).padStart(4,' ')} AA  </b>${aa.join(' ')}</div>`;
-  }
-  return h;
-}
 window.copySequence = function(id){
   const el=$(id);
   if(!el) return;
@@ -583,59 +564,6 @@ window.copySequence = function(id){
     log('Sequence copied to clipboard.','ok');
   }
 };
-function renderProteinChain(res){
-  const variable = res.variableAA || translate(toStr(res.mol || [])).aa.join('');
-  const constant = res.constant && res.constant.aa ? res.constant.aa : '';
-  const aa = variable + constant;
-  if(!aa) return '';
-  let h = '<div class="hint" style="margin-top:10px"><b>Complete protein chain</b></div>';
-  for(let i=0;i<aa.length;i+=60){
-    const row=aa.slice(i,i+60);
-    h += '<div class="dna codonRow"><b>'+String(i+1).padStart(4,' ')+' AA  </b>' +
-      [...row].map((a,j)=>{
-        const pos=i+j;
-        const isC=pos>=variable.length;
-        return `<span class="codon ${isC?'aaC':''} ${a==='*'?'aaStop':''}">${a}</span>`;
-      }).join(' ') + '</div>';
-  }
-  return h;
-}
-function renderDNARows(mol){
-  let h='';
-  for(let rowStart=0; rowStart<mol.length; rowStart+=60){
-    const row=mol.slice(rowStart,rowStart+60), dna=[];
-    for(let i=0;i<row.length;i+=3){
-      const nts=row.slice(i,i+3);
-      dna.push(`<span class="codon">${nts.map(n=>`<span class="b${n.src}">${n.b}</span>`).join('')}</span>`);
-    }
-    h += `<div class="dna codonRow"><b>${String(rowStart+1).padStart(4,' ')} DNA </b>${dna.join(' ')}</div>`;
-  }
-  return h;
-}
-function renderFullSpliced(res){
-  /* Every supported receptor now uses a nucleotide-level constant model.
-     The renderer therefore treats TCRs exactly like BCRs: DNA and its
-     translation are rendered from the same stored molecular sequence. */
-  if(!res.fullMol) return renderTranslationRows(res.mol || []);
-  const mol=res.fullMol;
-  let h='';
-  for(let rowStart=0;rowStart<mol.length;rowStart+=60){
-    const row=mol.slice(rowStart,rowStart+60), dna=[], aa=[];
-    for(let i=0;i<row.length;i+=3){
-      const nts=row.slice(i,i+3);
-      dna.push(`<span class="codon">${nts.map(n=>`<span class="b${n.src}">${n.b}</span>`).join('')}</span>`);
-      if(nts.length===3){
-        const c=toStr(nts), a=CODONS[c]||'X';
-        const srcs=[...new Set(nts.map(n=>n.src))];
-        const cls=srcs.length===1 && ['V','D','J','C'].includes(srcs[0]) ? 'aa'+srcs[0] : '';
-        aa.push(`<span class="codon ${cls} ${a==='*'?'aaStop':''}">${a}</span>`);
-      } else aa.push(`<span class="codon"></span>`);
-    }
-    h += `<div class="dna codonRow"><b>${String(rowStart+1).padStart(4,' ')} DNA </b>${dna.join(' ')}</div>`;
-    h += `<div class="dna codonRow"><b>${String(Math.floor(rowStart/3)+1).padStart(4,' ')} AA  </b>${aa.join(' ')}</div>`;
-  }
-  return h;
-}
 function showResult(res){
   $('resultPanel').style.display='block';
   let h=`<div class="big ${res.ok?'ok':'bad'}">${res.ok?'✓ Functional':'✕ Non-functional'}</div>`+
@@ -1065,36 +993,8 @@ annotateIGLLocusMetadata();
 /* Lambda secondary-rearrangement state mirrors the existing kappa state model,
    but uses the actual ordered IGL J-C cassettes. Only downstream J-C cassettes
    remain available after a completed rearrangement. */
-function initLambdaGenome(){
-  const vs=(DATA.IGLV||[]).filter(r=>(r.func||'F')==='F').map(r=>({id:r.id,originalOrder:r.genomicOrder||0,originalOrientation:r.genomicOrientation||'direct',currentOrientation:r.genomicOrientation||'direct'})).sort((a,b)=>a.originalOrder-b.originalOrder);
-  const js=IGL_JC_CASSETTES.map(x=>({id:x.j,genomicOrder:x.genomicOrder,orientation:x.orientation,cassette:x.c,functional:x.functional}));
-  return {v:vs,j:js,usedJ:[],history:[]};
-}
 function lambdaStateForV(id){ return S&&S.lambdaGenome ? S.lambdaGenome.v.find(x=>x.id===id) : null; }
-function lambdaAvailableVIds(){ return new Set((S&&S.lambdaGenome?S.lambdaGenome.v:[]).map(x=>x.id)); }
-function lambdaAvailableJIds(){
-  const g=S&&S.lambdaGenome; if(!g) return new Set();
-  const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
-  const last=used.length?Math.max(...used):-Infinity;
-  return new Set(g.j.filter(x=>x.genomicOrder>last && x.functional).map(x=>x.id));
-}
-function applyLambdaRearrangement(V,J){
-  if(!S||curLocus()!=='IGL'||!S.lambdaGenome||!V||!J) return null;
-  const g=S.lambdaGenome, vi=g.v.findIndex(x=>x.id===V.id); if(vi<0) return null;
-  const state=g.v[vi], before=g.v.slice(0,vi), downstream=g.v.slice(vi+1);
-  let mechanism;
-  if(state.currentOrientation==='direct'){
-    g.v=before; mechanism='deletion';
-  } else {
-    g.v=before.concat(downstream.reverse().map(x=>Object.assign({},x,{currentOrientation:x.currentOrientation==='direct'?'opposite':x.currentOrientation==='opposite'?'direct':'unknown'})));
-    mechanism='inversion';
-  }
-  g.usedJ.push(J.id);
-  g.history.push({V:V.id,J:J.id,mechanism,originalOrder:state.originalOrder,originalOrientation:state.originalOrientation,currentOrientation:state.currentOrientation,remainingV:g.v.map(x=>x.id),remainingJ:g.j.filter(x=>!g.usedJ.includes(x.id)).map(x=>x.id)});
-  return mechanism;
-}
 function lambdaEditAvailable(){ return editWouldLeaveChoices('IGL'); }
-function lambdaGenomeSummary(){ return S&&S.lambdaGenome ? `${S.lambdaGenome.v.length} λ V segments and ${lambdaAvailableJIds().size} downstream functional J-C cassettes remain available on this allele.` : ''; }
 
 /* Lambda constant selection is derived from the selected J-C cassette.
    IMGT displays the splice-derived first codon as part of the C-domain, but the
@@ -1131,21 +1031,6 @@ constantModel = function(locus,jSeg){
 };
 
 /* ---------- λ constant-domain display during recombination ---------- */
-function renderIGLConstantPreview(jSeg){
-  if(curLocus()!=='IGL' || !jSeg) return '';
-  const c=iglConstantForJ(jSeg);
-  if(!c) return '';
-  const mature=c.matureSeq || c.seq || '';
-  const aa=translate(mature);
-  return `<div class="endbox" style="margin-top:10px;border-left:3px solid var(--accent)">`+
-    `<h3>Assigned λ constant domain — ${escHTML(c.id)}</h3>`+
-    `<div class="hint">Automatically determined by the selected J–C cassette (${escHTML(jSeg.id)} → ${escHTML(c.gene)}). The user does not select the constant domain.</div>`+
-    `<div class="hint mono" style="margin-top:6px"><b>Mature coding sequence</b></div>`+
-    `<div class="strand seq wrappedSeq">5'-${escHTML(wrap60(mature))}-3'</div>`+
-    `<div class="hint mono" style="margin-top:6px"><b>Translation</b></div>`+
-    `<div class="strand seq wrappedSeq">${escHTML(wrap60(aa))}</div>`+
-    `</div>`;
-}
 // ── Synapse Workshop integration ──────────────────────────────────────────────
 function updateSynapseWorkshop() {
   const sp = $('synapsePanel');
