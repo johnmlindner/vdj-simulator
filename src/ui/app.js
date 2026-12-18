@@ -3,7 +3,7 @@
 
 import { comp, escHTML, escAttr, toStr, mkNT, translate, CODONS,
          storageGet, storageSet, parseStoredArray, parseStoredObject } from '../biology/core.js';
-import { DATA, DATA_SRC, loadGermlineData } from '../biology/germline.js';
+import { DATA, DATA_SRC, loadGermlineData as loadGermline } from '../biology/germline.js';
 import { openHairpin, addN, tdtAllowed, free3OHAvailable, constantModel as _constantModel,
          canFillCoding, canFillTemplate,
          fillCodingStrand, fillTemplateStrand,
@@ -40,7 +40,7 @@ function updateModeDesc() {
 
 // ── App init ──────────────────────────────────────────────────────────────────
 export function initApp() {
-  loadGermlineData();
+  loadGermline();
   const dse = $('dataSrc'); if (dse) dse.textContent = DATA_SRC;
   updateModeDesc();
   $('modeSel').addEventListener('change', updateModeDesc);
