@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>V(D)J Recombination Simulator v3.1</title>
+</head>
+<body>
+<header>
+  <h1>V(D)J Recombination Simulator</h1>
+  <span class="sub">Interactive antigen-receptor gene rearrangement</span>
+  <span class="sub" id="versionPill">v3.1.0</span>
+  <span class="sub" id="modePill"></span>
+  <button id="restartBtn">Restart</button>
+</header>
+<main>
+  <div id="leftCol">
+    <div class="panel" id="setupPanel">
+      <h2>New cell</h2>
+      <div class="row" style="margin-bottom:8px">
+        <label>Mode
+          <select id="modeSel">
+            <option value="basic">Basic — IgH walkthrough</option>
+            <option value="easy">Guided — choose lineage</option>
+            <option value="hard">Expert — full control</option>
+          </select>
+        </label>
+        <button class="primary" id="startBtn">Start</button>
+      </div>
+      <div class="hint" id="modeDesc"></div>
+    </div>
+    <div class="panel" id="lineagePanel" style="display:none">
+      <h2>Cell lineage</h2>
+      <div class="hint">Select the antigen-receptor lineage to simulate.</div>
+      <div class="row" id="lineageBtns">
+        <button data-lin="B">B cell (IgH &rarr; Ig&kappa;/Ig&lambda;)</button>
+        <button data-lin="ab">&alpha;&beta; T cell (TCR&beta; &rarr; TCR&alpha;)</button>
+        <button data-lin="gd">&gamma;&delta; T cell (TCR&delta; &rarr; TCR&gamma;)</button>
+      </div>
+    </div>
+    <div class="panel" id="synapsePanel" style="display:none">
+      <h2>&#x1F9EC; NHEJ Synapse Workshop</h2>
+      <div id="synapseContent"></div>
+    </div>
+    <div class="panel" id="stagePanel" style="display:none">
+      <h2><span id="stageTitle">Stage</span></h2>
+      <div class="hint" id="stageHint"></div>
+      <div id="stageBody"></div>
+    </div>
+    <div class="panel" id="molPanel" style="display:none">
+      <h2>Working coding ends</h2>
+      <div id="molView"></div>
+      <div class="legend">
+        <span class="bV">&#9632; V</span><span class="bD">&#9632; D</span>
+        <span class="bJ">&#9632; J</span><span class="bP">&#9632; P</span>
+        <span class="bN">&#9632; N (TdT)</span>
+      </div>
+    </div>
+    <div class="panel" id="resultPanel" style="display:none">
+      <h2>Outcome</h2>
+      <div id="resultBody"></div>
+    </div>
+  </div>
+  <div id="rightCol">
+    <div class="panel">
+      <h2>Cell state</h2>
+      <div id="cellState" class="hint">No active simulation.</div>
+      <div id="alleleList" style="margin-top:8px"></div>
+    </div>
+    <div class="panel">
+      <h2>Simulation statistics</h2>
+      <div id="statsBody"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="resetStats">Reset</button>
+        <button id="exportBtn">Export FASTA</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Monte Carlo</h2>
+      <div class="hint">Runs the same engine headless with random choices.</div>
+      <div class="row">
+        <select id="mcLin">
+          <option value="B">B cell</option>
+          <option value="ab">&alpha;&beta; T cell</option>
+          <option value="gd">&gamma;&delta; T cell</option>
+        </select>
+        <input type="number" id="mcN" value="20000" min="100" max="200000" style="width:84px">
+        <button id="mcBtn">Run</button>
+      </div>
+      <div id="mcProgress" style="display:none;margin-top:10px">
+        <div class="hint" id="mcProgressText">Preparing…</div>
+        <div style="height:14px;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin-top:4px">
+          <div id="mcProgressBar" style="height:100%;width:0%;background:var(--accent);transition:width .05s"></div>
+        </div>
+      </div>
+      <div id="mcOut" style="margin-top:8px"></div>
+      <div id="mcHistory"></div>
+    </div>
+    <div class="panel">
+      <h2>Recombination events</h2>
+      <div class="log" id="log"></div>
+    </div>
+    <div class="panel">
+      <h2>Reference data</h2>
+      <div class="hint" id="dataSrc"></div>
+    </div>
+  </div>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+// Shared rendering utilities — DNA strips, hairpin SVG, translation rows
+import { comp, escHTML, CODONS, toStr } from '../biology/core.js';
+import { strandGaps, ohLen, MAX_HAIRPIN_OFFSET } from '../biology/engine.js';
+
+function renderColoredLines(arr, width=60){
+  let h='';
+  for(let i=0;i<arr.length;i+=width){
+    h += arr.slice(i,i+width).map(n=>`<span class="b${n.src}">${n.b}</span>`).join('') + '<br>';
+  }
+  return h;
+}
+function renderColoredText(arr, width=60){
+  return renderColoredLines(arr,width).replace(/<br>$/,'');
+}
+
+/* ---------- strand rendering: two separate duplexes ---------- */
+function renderEndLegacy(e,title){
+  const n=e.plus.length, oh=ohLen(e);
+  let topArr=[],botArr=[],pairArr=[];
+  for(let i=0;i<n;i++){
+    const nt=e.plus[i];
+    const isPairedPos=e.side==='right' ? (i<e.pairedLen) : (i>=n-e.pairedLen);
+    const showTop=isPairedPos || e.exposedStrand==='top';
+    const showBot=isPairedPos || e.exposedStrand==='bot';
+    topArr.push(showTop ? `<span class="b${nt.src}">${nt.b}</span>` : ' ');
+    botArr.push(showBot ? `<span class="b${nt.src}">${comp(nt.b)}</span>` : ' ');
+    pairArr.push(isPairedPos ? '|' : ' ');
+  }
+  const lines=[];
+  for(let i=0;i<n;i+=60){
+    lines.push(`<div class="strand seq">5'-${topArr.slice(i,i+60).join('')}-3'</div>`+
+               `<div class="pairs seq">   ${pairArr.slice(i,i+60).join('')}</div>`+
+               `<div class="strand seq">3'-${botArr.slice(i,i+60).join('')}-5'</div>`);
+  }
+  const ohTxt=oh ? `${oh} nt single-stranded overhang on the ${e.exposedStrand==='top'?'top':'bottom'} strand` : 'blunt';
+  return `<div class="endbox"><h3>${title} &mdash; ${ohTxt}</h3>${lines.join('')}</div>`;
+}
+function renderEnd(e,title){
+  const n=Math.max(e.top.length,e.bottom.length), g=strandGaps(e);
+  const topArr=[],botArr=[],pairArr=[];
+  for(let i=0;i<n;i++){
+    const t=e.top[i], b=e.bottom[i];
+    topArr.push(t ? `<span class="b${t.src}">${t.b}</span>` : ' ');
+    botArr.push(b ? `<span class="b${b.src}">${b.b}</span>` : ' ');
+    pairArr.push(t&&b ? '|' : ' ');
+  }
+  const lines=[];
+  for(let i=0;i<n;i+=60){
+    lines.push(`<div class="strand seq">5'-${topArr.slice(i,i+60).join('')}-3'</div>`+
+      `<div class="pairs seq">   ${pairArr.slice(i,i+60).join('')}</div>`+
+      `<div class="strand seq">3'-${botArr.slice(i,i+60).join('')}-5'</div>`);
+  }
+  let status='blunt';
+  if(g.topMissing) status=`${g.topMissing} nt missing from coding strand (bottom strand overhang)`;
+  else if(g.bottomMissing) status=`${g.bottomMissing} nt missing from template strand (top strand overhang)`;
+  return `<div class="endbox"><h3>${title} &mdash; ${status}</h3>${lines.join('')}</div>`;
+}
+
+/* ---------- clickable hairpin ---------- */
+function hairpinMetrics(ntArr, side){
+  const view = Math.min(ntArr.length, 12);
+  const cw = 15, x0 = 14, apexPad = 26;
+  const w = x0 + view * cw + apexPad + 30;
+  const bx = i => side === 'right' ? x0 + i * cw : x0 + apexPad + i * cw;
+  // Place the hairpin apex just beyond the terminal base boundary so the
+  // curved structure reads as the continuation of the nucleotide duplex.
+  // Keep a small optical gap so it does not touch/overlap the glyphs.
+  const apexX = side === 'right' ? x0 + view * cw - 1 : x0 + 21;
+  return {view,cw,x0,apexPad,w, bx, apexX};
+}
+
+function tdtCutX(ntArr, side, cut){
+  const m = hairpinMetrics(ntArr, side);
+  if(cut === 0) return m.apexX;
+  const k = Math.abs(cut);
+  const idx = side === 'right' ? m.view - k - 1 : k - 1;
+  return m.bx(idx) + m.cw/2;
+}
+
+function hairpinSVG(ntArr, side, chosen, cbName){
+  const locked = !!(typeof S !== 'undefined' && S && S.muUsed);
+  // Guided UI: show true cut boundaries between bases, limited to +/-4 nt.
+  // The apex itself is represented by the curved hairpin, rather than by an
+  // additional vertical cut line beside it. Monte Carlo does not use this UI.
+  const MAXC = MAX_HAIRPIN_OFFSET;
+  const m = hairpinMetrics(ntArr, side);
+  const {view,cw,w,bx,apexX} = m;
+  const shown = side === 'right' ? ntArr.slice(-view) : ntArr.slice(0, view);
+  const h = 86;
+  let s = `<svg class="hp" width="${w}" height="${h}" role="img" aria-label="Coding-end hairpin; click a cut boundary between bases or the hairpin apex">`;
+
+  // Nucleotides on the two paired strands.
+  for(let i = 0; i < view; i++){
+    s += `<text x="${bx(i)}" y="30" text-anchor="middle">${shown[i].b}</text>`;
+    s += `<text x="${bx(i)}" y="66" text-anchor="middle">${comp(shown[i].b)}</text>`;
+  }
+
+  // The hairpin itself is the 0-nt opening target.
+  const hpSelected = chosen === 0 ? ' selected' : '';
+  s += `<path class="hairpinPath${hpSelected}" d="M ${apexX} 26 q ${side==='right'?18:-18} 22 0 44" fill="none" stroke-linecap="round" stroke-width="2"/>`;
+  s += `<path class="hairpinHit${hpSelected}" d="M ${apexX} 26 q ${side==='right'?18:-18} 22 0 44" fill="none" stroke="transparent" stroke-width="14" stroke-linecap="round" ${locked?'':'onclick="'+cbName+'(0)"'} tabindex="${locked?'-1':'0'}" role="button" aria-disabled="${locked?'true':'false'}" aria-label="Open hairpin at apex (0 nucleotides)"/>`;
+
+  // Cut markers: actual vertical lines located BETWEEN bases.  Positive and
+  // negative openings are represented on opposite strands.  Only +/-4 are
+  // offered in guided mode; the molecular/Monte Carlo engine is not limited.
+  for(let c = -MAXC; c <= MAXC; c++){
+    if(c === 0) continue;
+    const k = Math.abs(c);
+    if(k > view) continue;
+
+    // c is measured from the hairpin apex. The cut is the boundary after k
+    // bases, so place the vertical marker halfway between adjacent bases.
+    const idx = side === 'right' ? view - k - 1 : k - 1;
+    const x = bx(idx) + cw/2;
+    const onTop = c > 0 ? false : true;
+    const y = onTop ? 16 : 52;
+    const on = chosen === c ? ' on' : '';
+    s += `<g class="cut${on}${locked?' disabled':''}" ${locked?'':'onclick="'+cbName+'('+c+')"'} tabindex="${locked?'-1':'0'}" role="button" aria-disabled="${locked?'true':'false'}" aria-label="Open hairpin ${c>0?'+':''}${c} nucleotides from apex"><rect x="${x-6}" y="${y-8}" width="12" height="20"/>`+
+         `<line x1="${x}" y1="${y-6}" x2="${x}" y2="${y+14}"/></g>`;
+  }
+  s += `</svg>`;
+  return s;
+}
+
+export {
+  renderColoredLines, renderColoredText, renderEnd, renderEndLegacy,
+  hairpinMetrics, tdtCutX, hairpinSVG,
+  renderTranslationRows, renderDNARows, renderFullSpliced,
+  renderProteinChain, wrap60, aaClassFor
+};
