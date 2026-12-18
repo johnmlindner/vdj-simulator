@@ -358,26 +358,7 @@ function lambdaGenomeSummary(){ return S&&S.lambdaGenome ? `${S.lambdaGenome.v.l
    genomic C-REGION starts with the two C nucleotides that pair with the terminal
    J donor G.  We therefore store the mature C-domain sequence separately and
    expose a genomic C model to the shared splice engine. */
-function iglConstantForJ(jSeg){
-  const pair=iglCassetteForJ(jSeg); if(!pair) return null;
-  const mature=IGL_C_MODELS[pair.c];
-  if(!mature || !mature.seq) return null;
-  const genomicSeq=mature.seq.slice(3); // remove mature splice codon GGT
-  return Object.assign({}, mature, {
-    genomicSeq,
-    jDonorBases:1,
-    cSpliceBases:'GT',
-    cSequenceTrim5:0,
-    expectedJDonor:'G',
-    matureSeq:mature.seq
-  });
-}
-function iglSelectedConstant(jSeg){
-  const c=iglConstantForJ(jSeg); return c ? {gene:c.gene,allele:c.id,accession:c.accession} : null;
-}
 
-/* Rebind the locus-specific constant model so the normal shared splice engine
-   is used by both the interactive game and Monte Carlo. */
 const _oldConstantModel = constantModel;
 constantModel = function(locus,jSeg){
   if(locus==='IGL'){
@@ -404,33 +385,9 @@ function renderIGLConstantPreview(jSeg){
     `</div>`;
 }
 
-function initLambdaGenome(){
-  const vs=(DATA.IGLV||[]).filter(r=>(r.func||'F')==='F').map(r=>({id:r.id,originalOrder:r.genomicOrder||0,originalOrientation:r.genomicOrientation||'direct',currentOrientation:r.genomicOrientation||'direct'})).sort((a,b)=>a.originalOrder-b.originalOrder);
-  const js=IGL_JC_CASSETTES.map(x=>({id:x.j,genomicOrder:x.genomicOrder,orientation:x.orientation,cassette:x.c,functional:x.functional}));
-  return {v:vs,j:js,usedJ:[],history:[]};
-}
-function lambdaStateForV(id){ return S&&S.lambdaGenome ? S.lambdaGenome.v.find(x=>x.id===id) : null; }
-function lambdaAvailableVIds(){ return new Set((S&&S.lambdaGenome?S.lambdaGenome.v:[]).map(x=>x.id)); }
-function lambdaAvailableJIds(){
-  const g=S&&S.lambdaGenome; if(!g) return new Set();
-  const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
-  const last=used.length?Math.max(...used):-Infinity;
-  return new Set(g.j.filter(x=>x.genomicOrder>last && x.functional).map(x=>x.id));
-}
-function applyLambdaRearrangement(V,J){
-  if(!S||curLocus()!=='IGL'||!S.lambdaGenome||!V||!J) return null;
-  const g=S.lambdaGenome, vi=g.v.findIndex(x=>x.id===V.id); if(vi<0) return null;
-  const state=g.v[vi], before=g.v.slice(0,vi), downstream=g.v.slice(vi+1);
-  let mechanism;
-  if(state.currentOrientation==='direct'){
-    g.v=before; mechanism='deletion';
-  } else {
-    g.v=before.concat(downstream.reverse().map(x=>Object.assign({},x,{currentOrientation:x.currentOrientation==='direct'?'opposite':x.currentOrientation==='opposite'?'direct':'unknown'})));
-    mechanism='inversion';
-  }
-  g.usedJ.push(J.id);
-  g.history.push({V:V.id,J:J.id,mechanism,originalOrder:state.originalOrder,originalOrientation:state.originalOrientation,currentOrientation:state.currentOrientation,remainingV:g.v.map(x=>x.id),remainingJ:g.j.filter(x=>!g.usedJ.includes(x.id)).map(x=>x.id)});
-  return mechanism;
-}
-function lambdaEditAvailable(){ return editWouldLeaveChoices('IGL'); }
-function lambdaGenomeSummary(){ return S&&S.lambdaGenome ? `${S.lambdaGenome.v.length} λ V segments and ${lambdaAvailableJIds().size} downstream functional J-C cassettes remain available on this allele.` : ''; }
+
+
+
+
+
+
