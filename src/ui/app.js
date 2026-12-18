@@ -117,11 +117,12 @@ function stageName(){
 }
 
 function renderAll(){
-  $('versionPill').textContent = 'v67';
+  $('versionPill').textContent = 'v3.0.1';
   $('modePill').textContent = S ? `mode: ${S.mode}` : '';
   renderCellState();
   renderStage();
   renderStats();
+  updateSynapseWorkshop();
 }
 
 function lightAlleleState(locus, idx=S.alleleIdx){
@@ -143,6 +144,18 @@ function lightStateHasSites(locus, idx){
   const v=st.genome.v && st.genome.v.length;
   const j=locus==='IGK' ? kappaAvailableJIdsForGenome(st.genome).size : lambdaAvailableJIdsForGenome(st.genome).size;
   return !!(v && j);
+}
+function kappaAvailableJIdsForGenome(g){
+  if(!g) return new Set();
+  const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
+  const last=used.length?Math.max(...used):-Infinity;
+  return new Set(g.j.filter(x=>x.genomicOrder>last && (x.functional!==false)).map(x=>x.id));
+}
+function lambdaAvailableJIdsForGenome(g){
+  if(!g) return new Set();
+  const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
+  const last=used.length?Math.max(...used):-Infinity;
+  return new Set(g.j.filter(x=>x.genomicOrder>last && x.functional!==false).map(x=>x.id));
 }
 function activeLightChoices(locus){
   return [0,1].filter(i=>lightStateHasSites(locus,i));
@@ -1063,21 +1076,6 @@ const IGL_C_MODELS = {
   IGLC7:{id:'IGLC7*01',gene:'IGLC7',accession:'X51755',seq:'GGTCAGCCCAAGGCTGCCCCATCGGTCACTCTGTTCCCACCCTCCTCTGAGGAGCTTCAAGCCAACAAGGCCACACTGGTGTGTCTCGTAAGTGACTTCAACCCGGGAGCCGTGACAGTGGCCTGGAAGGCAGATGGCAGCCCCGTCAAGGTGGGAGTGGAGACCACCAAACCCTCCAAACAAAGCAACAACAAGTATGCGGCCAGCAGCTACCTGAGCCTGACGCCCGAGCAGTGGAAGTCCCACAGAAGCTACAGCTGCCGGGTCACGCATGAAGGGAGCACCGTGGAGAAGACAGTGGCCCCTGCAGAATGCTCT',functional:true}
 };
 
-// ── MC RUNNER ────────────────────────────────────────────────────
-function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0;
-  let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-  return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-let mcDownloadUrl = null;
-const mcRunHistory = [];
-
-
-
-function iglCassetteForJ(jSeg){ return jSeg && IGL_JC_BY_J[jSeg.id] || null; }
-function iglSelectedConstant(jSeg){ const c=iglConstantForJ(jSeg); return c ? {gene:c.gene,allele:c.id,accession:c.accession} : null; }
-function iglConstantForJ(jSeg){
-  const pair=iglCassetteForJ(jSeg); if(!pair) return null;
-  return IGL_C_MODELS[pair.c] || null;
-}
 function annotateIGLLocusMetadata(){
   const by=new Map(IGL_JC_CASSETTES.map(x=>[x.j,x]));
   (DATA.IGLJ||[]).forEach(r=>{ const p=by.get(r.id); if(p){r.genomicOrder=p.genomicOrder;r.genomicOrientation=p.orientation;r.iglC=p.c;} });
@@ -1124,7 +1122,36 @@ function lambdaGenomeSummary(){ return S&&S.lambdaGenome ? `${S.lambdaGenome.v.l
    genomic C-REGION starts with the two C nucleotides that pair with the terminal
    J donor G.  We therefore store the mature C-domain sequence separately and
    expose a genomic C model to the shared splice engine. */
+function iglConstantForJ(jSeg){
+  const pair=iglCassetteForJ(jSeg); if(!pair) return null;
+  const mature=IGL_C_MODELS[pair.c];
+  if(!mature || !mature.seq) return null;
+  const genomicSeq=mature.seq.slice(3); // remove mature splice codon GGT
+  return Object.assign({}, mature, {
+    genomicSeq,
+    jDonorBases:1,
+    cSpliceBases:'GT',
+    cSequenceTrim5:0,
+    expectedJDonor:'G',
+    matureSeq:mature.seq
+  });
+}
+function iglSelectedConstant(jSeg){
+  const c=iglConstantForJ(jSeg); return c ? {gene:c.gene,allele:c.id,accession:c.accession} : null;
+}
 
+/* Rebind the locus-specific constant model so the normal shared splice engine
+   is used by both the interactive game and Monte Carlo. */
+const _oldConstantModel = constantModel;
+constantModel = function(locus,jSeg){
+  if(locus==='IGL'){
+    const c=iglConstantForJ(jSeg); if(!c || !c.genomicSeq) return null;
+    return Object.assign({}, c, {seq:c.genomicSeq});
+  }
+  return _oldConstantModel(locus,jSeg);
+};
+
+/* ---------- λ constant-domain display during recombination ---------- */
 function renderIGLConstantPreview(jSeg){
   if(curLocus()!=='IGL' || !jSeg) return '';
   const c=iglConstantForJ(jSeg);
@@ -1140,10 +1167,7 @@ function renderIGLConstantPreview(jSeg){
     `<div class="strand seq wrappedSeq">${escHTML(wrap60(aa))}</div>`+
     `</div>`;
 }
-
-// ── IGL CONSTANT-REGION UI ───────────────────────────────────────
-
-
+// ── Synapse Workshop integration ──────────────────────────────────────────────
 function updateSynapseWorkshop() {
   const sp = $('synapsePanel');
   if (!S || S.mode !== 'hard') { if (sp) sp.style.display='none'; return; }
@@ -1186,5 +1210,3 @@ function updateSynapseWorkshop() {
     '<div class="synapseStatus ' + statusCls + '">' + statusText + '</div>';
 }
 
-// Patch renderAll to also update the synapse workshop
-const _renderAll_orig = renderAll;
