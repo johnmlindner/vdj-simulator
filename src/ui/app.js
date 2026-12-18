@@ -2,8 +2,8 @@
 // Imports biology and renders to DOM; wires up all event handlers.
 
 import { comp, escHTML, escAttr, toStr, mkNT, translate, CODONS,
-         storageGet, storageSet, parseStoredArray, parseStoredObject } from '../biology/core.js';
-import { DATA, DATA_SRC, loadGermlineData as loadGermline } from '../biology/germline.js';
+         storageGet, storageSet, storageRemove, parseStoredArray, parseStoredObject } from '../biology/core.js';
+import { DATA, DATA_SRC, loadGermlineData } from '../biology/germline.js';
 import { openHairpin, addN, tdtAllowed, free3OHAvailable, constantModel as _constantModel,
          canFillCoding, canFillTemplate,
          fillCodingStrand, fillTemplateStrand,
@@ -27,7 +27,7 @@ import { renderColoredLines, renderColoredText, renderEnd, renderEndLegacy,
          hairpinMetrics, tdtCutX, hairpinSVG,
          renderTranslationRows, renderDNARows, renderFullSpliced,
          renderProteinChain, wrap60, aaClassFor } from './render.js';
-import { renderProgress, renderSynapseDiagram } from './synapse.js';
+import { synapseStatus,  renderProgress, renderSynapseDiagram } from './synapse.js';
 
 const $ = id => document.getElementById(id);
 let S = null;
@@ -40,7 +40,7 @@ function updateModeDesc() {
 
 // ── App init ──────────────────────────────────────────────────────────────────
 export function initApp() {
-  loadGermline();
+  loadGermlineData();
   const dse = $('dataSrc'); if (dse) dse.textContent = DATA_SRC;
   updateModeDesc();
   $('modeSel').addEventListener('change', updateModeDesc);
@@ -924,8 +924,7 @@ $('mcBtn').onclick = () => {
 };
 
 /* ---------- boot ---------- */
-loadGermline();
-annotateLightLocusMetadata();
+loadGermlineData();
 $('dataSrc').innerHTML = `Germline and reference sequences: <b>${escHTML(DATA_SRC)}</b>. Human immunoglobulin and T-cell receptor reference annotations are maintained separately from the rearrangement engine.`;
 $('modeSel').onchange = e => { $('modeDesc').textContent = MODE_DESC[e.target.value]; };
 $('modeDesc').textContent = MODE_DESC.basic;
