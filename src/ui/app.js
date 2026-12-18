@@ -953,15 +953,6 @@ renderStats();
    single universally most-frequent complete haplotype, so GRCh38 is used as
    the canonical reference rather than claiming it is the modal haplotype.
 */
-const IGL_JC_CASSETTES = [
-  {j:'IGLJ1', c:'IGLC1', cAllele:'IGLC1*02', cAccession:'X51755', functional:true, genomicOrder:1, orientation:'direct'},
-  {j:'IGLJ2', c:'IGLC2', cAllele:'IGLC2*01', cAccession:'J00253', functional:true, genomicOrder:2, orientation:'direct'},
-  {j:'IGLJ3', c:'IGLC3', cAllele:'IGLC3*03', cAccession:'X06876', functional:true, genomicOrder:3, orientation:'direct'},
-  {j:'IGLJ4', c:'IGLC4', cAllele:'IGLC4*01', cAccession:'J03009', functional:false, genomicOrder:4, orientation:'direct'},
-  {j:'IGLJ5', c:'IGLC5', cAllele:'IGLC5*01', cAccession:'J03010', functional:false, genomicOrder:5, orientation:'direct'},
-  {j:'IGLJ6', c:'IGLC6', cAllele:'IGLC6*01', cAccession:'J03011', functional:false, genomicOrder:6, orientation:'direct'},
-  {j:'IGLJ7', c:'IGLC7', cAllele:'IGLC7*01', cAccession:'X51755', functional:true, genomicOrder:7, orientation:'direct'}
-];
 const IGL_JC_BY_J = Object.fromEntries(IGL_JC_CASSETTES.map(x=>[x.j,x]));
 const IGL_JC_BY_C = Object.fromEntries(IGL_JC_CASSETTES.map(x=>[x.c,x]));
 
