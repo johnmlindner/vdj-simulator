@@ -4,7 +4,7 @@ import { DATA } from './germline.js';
 import { openHairpin, addN, tdtAllowed, ligateMC, assess } from './engine.js';
 import { PLAN, LINEAGE, IGL_JC_CASSETTES } from '../data/segments.js';
 
-const MC_PARAMS = {
+export const MC_PARAMS = {
   hairpin: {
     distribution: 'discrete Gaussian',
     center: 0,
@@ -37,7 +37,7 @@ const MC_PARAMS = {
   }
 };
 
-function initKappaGenome(){
+export function initKappaGenome(){
   const vs=(DATA.IGKV||[]).filter(r=>(r.func||'F')==='F' && r.genomicOrder!=null)
     .map(r=>({id:r.id,originalOrder:r.genomicOrder,originalOrientation:r.genomicOrientation||'unknown',currentOrientation:r.genomicOrientation||'unknown'}))
     .sort((a,b)=>a.originalOrder-b.originalOrder);
@@ -46,17 +46,17 @@ function initKappaGenome(){
     .sort((a,b)=>a.genomicOrder-b.genomicOrder);
   return {v:vs,j:js,usedJ:[],history:[]};
 }
-function flipKappaOrientation(o){ return o==='direct'?'opposite':(o==='opposite'?'direct':'unknown'); }
-function kappaStateForV(id){ return S&&S.kappaGenome ? S.kappaGenome.v.find(x=>x.id===id) : null; }
-function kappaAvailableVIds(){ return new Set((S&&S.kappaGenome?S.kappaGenome.v:[]).map(x=>x.id)); }
-function kappaAvailableJIds(){
+export function flipKappaOrientation(o){ return o==='direct'?'opposite':(o==='opposite'?'direct':'unknown'); }
+export function kappaStateForV(id){ return S&&S.kappaGenome ? S.kappaGenome.v.find(x=>x.id===id) : null; }
+export function kappaAvailableVIds(){ return new Set((S&&S.kappaGenome?S.kappaGenome.v:[]).map(x=>x.id)); }
+export function kappaAvailableJIds(){
   const g=S&&S.kappaGenome;
   if(!g) return new Set();
   const usedOrders=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
   const last=usedOrders.length ? Math.max(...usedOrders) : -Infinity;
   return new Set(g.j.filter(x=>x.genomicOrder>last).map(x=>x.id));
 }
-function applyKappaRearrangement(V,J){
+export function applyKappaRearrangement(V,J){
   if(!S||curLocus()!=='IGK'||!S.kappaGenome||!V||!J) return null;
   const g=S.kappaGenome, vi=g.v.findIndex(x=>x.id===V.id); if(vi<0) return null;
   const state=g.v[vi], before=g.v.slice(0,vi), downstream=g.v.slice(vi+1);
@@ -71,18 +71,18 @@ function applyKappaRearrangement(V,J){
   g.history.push({V:V.id,J:J.id,mechanism,originalOrder:state.originalOrder,originalOrientation:state.originalOrientation,currentOrientation:state.currentOrientation,remainingV:g.v.map(x=>x.id),remainingJ:g.j.filter(x=>!g.usedJ.includes(x.id)).map(x=>x.id)});
   return mechanism;
 }
-function kappaGenomeSummary(){
+export function kappaGenomeSummary(){
   if(!S||!S.kappaGenome) return '';
   return `${S.kappaGenome.v.length} κ V segments and ${kappaAvailableJIds().size} downstream J segments remain available on this allele.`;
 }
 
-function trbJAllowedForD(dSeg, jSeg){
+export function trbJAllowedForD(dSeg, jSeg){
   if(!dSeg || !jSeg) return true;
   if(dSeg.id === 'TRBD1') return /^TRBJ1-/.test(jSeg.id) || /^TRBJ2-/.test(jSeg.id);
   if(dSeg.id === 'TRBD2') return /^TRBJ2-/.test(jSeg.id);
   return true;
 }
-function pool(group, mode){
+export function pool(group, mode){
   if(mode === 'basic') return basicPool(group);
   const all = DATA[group] || [];
   let out = all.filter(r => (r.func || 'F') === 'F');
@@ -115,14 +115,14 @@ function pool(group, mode){
 }
 
 /* headless random play, for Monte Carlo */
-function randCut(rng, ntArr){
+export function randCut(rng, ntArr){
   // Monte Carlo is governed by the configured Gaussian distribution, not
   // the +/-4 nt teaching limit used by the guided UI. The coding-end length
   // is the only hard physical bound.
   const max=Math.max(0, ntArr.length-1);
   return randDiscreteGaussian(rng, -max, max, MC_PARAMS.hairpin.sigma, MC_PARAMS.hairpin.center);
 }
-function randomJoin(leftNT, rightNT, rng, locus, stage){
+export function randomJoin(leftNT, rightNT, rng, locus, stage){
   let L = openHairpin(leftNT, 'right', randCut(rng,leftNT));
   let R = openHairpin(rightNT, 'left', randCut(rng,rightNT));
   if(!L || !R) return null;
@@ -144,7 +144,7 @@ function randomJoin(leftNT, rightNT, rng, locus, stage){
   }
   return ligateMC(L,R);
 }
-function simulateLocus(locus, rng, mode){
+export function simulateLocus(locus, rng, mode){
   const p = PLAN[locus];
   const pick = g => {
     const all = DATA[g] || [];
@@ -172,7 +172,7 @@ function simulateLocus(locus, rng, mode){
   if(!mol) return {ok:false};
   return assess(mol,J,locus);
 }
-function weightedChoice(rng, choices){
+export function weightedChoice(rng, choices){
   const available=choices.filter(x=>x.weight>0);
   const total=available.reduce((a,x)=>a+x.weight,0);
   if(!total) return null;
@@ -186,22 +186,22 @@ function weightedChoice(rng, choices){
    J-C cassette and updates the remaining V array according to direct vs
    inversional V-J joining. The caller decides whether to edit again, switch
    allele, or switch light-locus using the common MC probabilities. */
-function mcInitEditableGenome(locus){
+export function mcInitEditableGenome(locus){
   if(locus==='IGL') return initLambdaGenomeHeadless();
   const vs=(DATA.IGKV||[]).filter(r=>(r.func||'F')==='F' && r.genomicOrder!=null).map(r=>({id:r.id,seq:r.seq,originalOrder:r.genomicOrder,originalOrientation:r.genomicOrientation||'unknown',currentOrientation:r.genomicOrientation||'unknown'})).sort((a,b)=>a.originalOrder-b.originalOrder);
   const js=(DATA.IGKJ||[]).filter(r=>(r.func||'F')==='F' && r.genomicOrder!=null).map(r=>({id:r.id,seq:r.seq,genomicOrder:r.genomicOrder,orientation:'direct',functional:true})).sort((a,b)=>a.genomicOrder-b.genomicOrder);
   return {v:vs,j:js,usedJ:[],history:[]};
 }
-function initLambdaGenomeHeadless(){
+export function initLambdaGenomeHeadless(){
   const vs=(DATA.IGLV||[]).filter(r=>(r.func||'F')==='F').map((r,i)=>({id:r.id,seq:r.seq,originalOrder:r.genomicOrder||i+1,originalOrientation:r.genomicOrientation||'direct',currentOrientation:r.genomicOrientation||'direct'})).sort((a,b)=>a.originalOrder-b.originalOrder);
   return {v:vs,j:IGL_JC_CASSETTES.map(x=>{ const jr=(DATA.IGLJ||[]).find(r=>r.id===x.j); return {id:x.j,seq:jr&&jr.seq,genomicOrder:x.genomicOrder,orientation:x.orientation,functional:x.functional}; }),usedJ:[],history:[]};
 }
-function mcAvailableJ(g){
+export function mcAvailableJ(g){
   const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
   const last=used.length?Math.max(...used):-Infinity;
   return g.j.filter(x=>x.genomicOrder>last && x.functional);
 }
-function mcApplyEditableRearrangement(g,V,J){
+export function mcApplyEditableRearrangement(g,V,J){
   const vi=g.v.findIndex(x=>x.id===V.id); if(vi<0) return null;
   const state=g.v[vi], before=g.v.slice(0,vi), downstream=g.v.slice(vi+1);
   let mechanism;
@@ -210,7 +210,7 @@ function mcApplyEditableRearrangement(g,V,J){
   g.usedJ.push(J.id); g.history.push({V:V.id,J:J.id,mechanism,remainingV:g.v.map(x=>x.id),remainingJ:mcAvailableJ(g).map(x=>x.id)});
   return mechanism;
 }
-function simulateEditableLocus(locus,rng,mode,g){
+export function simulateEditableLocus(locus,rng,mode,g){
   if(!g || !g.v.length || !mcAvailableJ(g).length) return {ok:false,exhausted:true};
   const Vs=g.v.slice(), Js=mcAvailableJ(g), V=Vs[Math.floor(rng()*Vs.length)], J=Js[Math.floor(rng()*Js.length)];
   const r=simulateLocusWithSegments(locus,V,J,rng,mode);
@@ -218,7 +218,7 @@ function simulateEditableLocus(locus,rng,mode,g){
   mcApplyEditableRearrangement(g,V,J);
   return {ok:false,res:r,V,J,exhausted:!g.v.length||!mcAvailableJ(g).length};
 }
-function simulateLocusWithSegments(locus,V,J,rng,mode){
+export function simulateLocusWithSegments(locus,V,J,rng,mode){
   if(locus==='IGK'||locus==='IGL'){
     const mol=randomJoin(mkNT(V.seq,'V'),mkNT(J.seq,'J'),rng,locus,'VJ');
     if(!mol) return {ok:false};
@@ -226,7 +226,7 @@ function simulateLocusWithSegments(locus,V,J,rng,mode){
   }
   return simulateLocus(locus,rng,mode);
 }
-function simulateBLight(rng, mode){
+export function simulateBLight(rng, mode){
   const k=[{available:true,editing:0,genome:mcInitEditableGenome('IGK')},{available:true,editing:0,genome:mcInitEditableGenome('IGK')}];
   const l=[{available:true,editing:0,genome:mcInitEditableGenome('IGL')},{available:true,editing:0,genome:mcInitEditableGenome('IGL')}];
   let current=weightedChoice(rng,[{key:'K0',weight:MC_PARAMS.lightChainSelection.initial.IGK},{key:'L0',weight:MC_PARAMS.lightChainSelection.initial.IGL}]);
@@ -276,7 +276,7 @@ function simulateBLight(rng, mode){
   }
   return {ok:false};
 }
-function simulateCell(lin, rng, mode){
+export function simulateCell(lin, rng, mode){
   const L=LINEAGE[lin];
   const first=L.loci[0];
   let firstOK=false;
@@ -292,27 +292,27 @@ function simulateCell(lin, rng, mode){
    GUI
    ============================================================ */
 const $ = id => document.getElementById(id);
-let S = null;   // session state
+export let S = null;   // session state
 
 /* Basic mode exposes one defined human Ig heavy-chain segment set. */
-const BASIC_SEGMENTS = {
+export const BASIC_SEGMENTS = {
   IGHV: ['IGHV1-69'],
   IGHD: ['IGHD4-4'],
   IGHJ: ['IGHJ3']
 };
-const BASIC_VALIDATION = {
+export const BASIC_VALIDATION = {
   'IGHV1-69': {allele:'IGHV1-69*01', accession:'L22582', status:'IMGT current F'},
   'IGHD4-4': {allele:'IGHD4-4*01', accession:'X13972', status:'IMGT current F'},
   'IGHJ3': {allele:'IGHJ3*02', accession:'X86355', status:'IMGT current F'}
 };
 
-function iglCassetteForJ(jSeg){ return jSeg && IGL_JC_BY_J[jSeg.id] || null; }
-function iglSelectedConstant(jSeg){ const c=iglConstantForJ(jSeg); return c ? {gene:c.gene,allele:c.id,accession:c.accession} : null; }
-function iglConstantForJ(jSeg){
+export function iglCassetteForJ(jSeg){ return jSeg && IGL_JC_BY_J[jSeg.id] || null; }
+export function iglSelectedConstant(jSeg){ const c=iglConstantForJ(jSeg); return c ? {gene:c.gene,allele:c.id,accession:c.accession} : null; }
+export function iglConstantForJ(jSeg){
   const pair=iglCassetteForJ(jSeg); if(!pair) return null;
   return IGL_C_MODELS[pair.c] || null;
 }
-function annotateIGLLocusMetadata(){
+export function annotateIGLLocusMetadata(){
   const by=new Map(IGL_JC_CASSETTES.map(x=>[x.j,x]));
   (DATA.IGLJ||[]).forEach(r=>{ const p=by.get(r.id); if(p){r.genomicOrder=p.genomicOrder;r.genomicOrientation=p.orientation;r.iglC=p.c;} });
   (DATA.IGLV||[]).forEach((r,i)=>{ if(r.genomicOrder==null) r.genomicOrder=i+1; if(r.genomicOrientation==null) r.genomicOrientation='direct'; });
@@ -322,20 +322,20 @@ annotateIGLLocusMetadata();
 /* Lambda secondary-rearrangement state mirrors the existing kappa state model,
    but uses the actual ordered IGL J-C cassettes. Only downstream J-C cassettes
    remain available after a completed rearrangement. */
-function initLambdaGenome(){
+export function initLambdaGenome(){
   const vs=(DATA.IGLV||[]).filter(r=>(r.func||'F')==='F').map(r=>({id:r.id,originalOrder:r.genomicOrder||0,originalOrientation:r.genomicOrientation||'direct',currentOrientation:r.genomicOrientation||'direct'})).sort((a,b)=>a.originalOrder-b.originalOrder);
   const js=IGL_JC_CASSETTES.map(x=>({id:x.j,genomicOrder:x.genomicOrder,orientation:x.orientation,cassette:x.c,functional:x.functional}));
   return {v:vs,j:js,usedJ:[],history:[]};
 }
-function lambdaStateForV(id){ return S&&S.lambdaGenome ? S.lambdaGenome.v.find(x=>x.id===id) : null; }
-function lambdaAvailableVIds(){ return new Set((S&&S.lambdaGenome?S.lambdaGenome.v:[]).map(x=>x.id)); }
-function lambdaAvailableJIds(){
+export function lambdaStateForV(id){ return S&&S.lambdaGenome ? S.lambdaGenome.v.find(x=>x.id===id) : null; }
+export function lambdaAvailableVIds(){ return new Set((S&&S.lambdaGenome?S.lambdaGenome.v:[]).map(x=>x.id)); }
+export function lambdaAvailableJIds(){
   const g=S&&S.lambdaGenome; if(!g) return new Set();
   const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
   const last=used.length?Math.max(...used):-Infinity;
   return new Set(g.j.filter(x=>x.genomicOrder>last && x.functional).map(x=>x.id));
 }
-function applyLambdaRearrangement(V,J){
+export function applyLambdaRearrangement(V,J){
   if(!S||curLocus()!=='IGL'||!S.lambdaGenome||!V||!J) return null;
   const g=S.lambdaGenome, vi=g.v.findIndex(x=>x.id===V.id); if(vi<0) return null;
   const state=g.v[vi], before=g.v.slice(0,vi), downstream=g.v.slice(vi+1);
@@ -350,8 +350,8 @@ function applyLambdaRearrangement(V,J){
   g.history.push({V:V.id,J:J.id,mechanism,originalOrder:state.originalOrder,originalOrientation:state.originalOrientation,currentOrientation:state.currentOrientation,remainingV:g.v.map(x=>x.id),remainingJ:g.j.filter(x=>!g.usedJ.includes(x.id)).map(x=>x.id)});
   return mechanism;
 }
-function lambdaEditAvailable(){ return editWouldLeaveChoices('IGL'); }
-function lambdaGenomeSummary(){ return S&&S.lambdaGenome ? `${S.lambdaGenome.v.length} λ V segments and ${lambdaAvailableJIds().size} downstream functional J-C cassettes remain available on this allele.` : ''; }
+export function lambdaEditAvailable(){ return editWouldLeaveChoices('IGL'); }
+export function lambdaGenomeSummary(){ return S&&S.lambdaGenome ? `${S.lambdaGenome.v.length} λ V segments and ${lambdaAvailableJIds().size} downstream functional J-C cassettes remain available on this allele.` : ''; }
 
 /* Lambda constant selection is derived from the selected J-C cassette.
    IMGT displays the splice-derived first codon as part of the C-domain, but the
@@ -359,7 +359,7 @@ function lambdaGenomeSummary(){ return S&&S.lambdaGenome ? `${S.lambdaGenome.v.l
    J donor G.  We therefore store the mature C-domain sequence separately and
    expose a genomic C model to the shared splice engine. */
 
-const _oldConstantModel = constantModel;
+export const _oldConstantModel = constantModel;
 constantModel = function(locus,jSeg){
   if(locus==='IGL'){
     const c=iglConstantForJ(jSeg); if(!c || !c.genomicSeq) return null;
@@ -369,7 +369,7 @@ constantModel = function(locus,jSeg){
 };
 
 /* ---------- λ constant-domain display during recombination ---------- */
-function renderIGLConstantPreview(jSeg){
+export function renderIGLConstantPreview(jSeg){
   if(curLocus()!=='IGL' || !jSeg) return '';
   const c=iglConstantForJ(jSeg);
   if(!c) return '';
@@ -385,9 +385,27 @@ function renderIGLConstantPreview(jSeg){
     `</div>`;
 }
 
+/* Seeded PRNG (Mulberry32) for reproducible Monte Carlo runs */
+export function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
 
+/* Per-genome J availability helpers (passed a genome object directly, not global S) */
+export function kappaAvailableJIdsForGenome(g){
+  if(!g) return new Set();
+  const used = g.j.filter(x => g.usedJ.includes(x.id)).map(x => x.genomicOrder);
+  const last = used.length ? Math.max(...used) : -Infinity;
+  return new Set(g.j.filter(x => x.genomicOrder > last && x.functional !== false).map(x => x.id));
+}
 
-
-
-
-
+export function lambdaAvailableJIdsForGenome(g){
+  if(!g) return new Set();
+  const used = g.j.filter(x => g.usedJ.includes(x.id)).map(x => x.genomicOrder);
+  const last = used.length ? Math.max(...used) : -Infinity;
+  return new Set(g.j.filter(x => x.genomicOrder > last && x.functional !== false).map(x => x.id));
+}

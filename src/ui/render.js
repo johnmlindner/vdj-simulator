@@ -2,19 +2,19 @@
 import { comp, escHTML, CODONS, toStr } from '../biology/core.js';
 import { strandGaps, ohLen, MAX_HAIRPIN_OFFSET } from '../biology/engine.js';
 
-function renderColoredLines(arr, width=60){
+export function renderColoredLines(arr, width=60){
   let h='';
   for(let i=0;i<arr.length;i+=width){
     h += arr.slice(i,i+width).map(n=>`<span class="b${n.src}">${n.b}</span>`).join('') + '<br>';
   }
   return h;
 }
-function renderColoredText(arr, width=60){
+export function renderColoredText(arr, width=60){
   return renderColoredLines(arr,width).replace(/<br>$/,'');
 }
 
 /* ---------- strand rendering: two separate duplexes ---------- */
-function renderEndLegacy(e,title){
+export function renderEndLegacy(e,title){
   const n=e.plus.length, oh=ohLen(e);
   let topArr=[],botArr=[],pairArr=[];
   for(let i=0;i<n;i++){
@@ -35,7 +35,7 @@ function renderEndLegacy(e,title){
   const ohTxt=oh ? `${oh} nt single-stranded overhang on the ${e.exposedStrand==='top'?'top':'bottom'} strand` : 'blunt';
   return `<div class="endbox"><h3>${title} &mdash; ${ohTxt}</h3>${lines.join('')}</div>`;
 }
-function renderEnd(e,title){
+export function renderEnd(e,title){
   const n=Math.max(e.top.length,e.bottom.length), g=strandGaps(e);
   const topArr=[],botArr=[],pairArr=[];
   for(let i=0;i<n;i++){
@@ -57,7 +57,7 @@ function renderEnd(e,title){
 }
 
 /* ---------- clickable hairpin ---------- */
-function hairpinMetrics(ntArr, side){
+export function hairpinMetrics(ntArr, side){
   const view = Math.min(ntArr.length, 12);
   const cw = 15, x0 = 14, apexPad = 26;
   const w = x0 + view * cw + apexPad + 30;
@@ -69,7 +69,7 @@ function hairpinMetrics(ntArr, side){
   return {view,cw,x0,apexPad,w, bx, apexX};
 }
 
-function tdtCutX(ntArr, side, cut){
+export function tdtCutX(ntArr, side, cut){
   const m = hairpinMetrics(ntArr, side);
   if(cut === 0) return m.apexX;
   const k = Math.abs(cut);
@@ -77,7 +77,7 @@ function tdtCutX(ntArr, side, cut){
   return m.bx(idx) + m.cw/2;
 }
 
-function hairpinSVG(ntArr, side, chosen, cbName){
+export function hairpinSVG(ntArr, side, chosen, cbName){
   const locked = !!(typeof S !== 'undefined' && S && S.muUsed);
   // Guided UI: show true cut boundaries between bases, limited to +/-4 nt.
   // The apex itself is represented by the curved hairpin, rather than by an
@@ -122,9 +122,76 @@ function hairpinSVG(ntArr, side, chosen, cbName){
   return s;
 }
 
-export {
-  renderColoredLines, renderColoredText, renderEnd, renderEndLegacy,
-  hairpinMetrics, tdtCutX, hairpinSVG,
-  renderTranslationRows, renderDNARows, renderFullSpliced,
-  renderProteinChain, wrap60, aaClassFor
-};
+export function wrap60(s, w=60){
+  if(!s) return '';
+  const out = [];
+  for(let i = 0; i < s.length; i += w) out.push(s.slice(i, i+w));
+  return out.join('\n');
+}
+
+export function aaClassFor(aa){
+  if(!aa || aa === '-') return 'aa-gap';
+  if('*'.includes(aa)) return 'aa-stop';
+  if('RKH'.includes(aa)) return 'aa-pos';
+  if('DE'.includes(aa)) return 'aa-neg';
+  if('GAVLIPFMW'.includes(aa)) return 'aa-hydro';
+  if('STNQCY'.includes(aa)) return 'aa-polar';
+  return 'aa-other';
+}
+
+export function renderTranslationRows(mol, offset=0){
+  const s = mol.map(n => n.b).join('');
+  let h = '';
+  for(let rowStart = 0; rowStart < s.length; rowStart += 60){
+    const chunk = s.slice(rowStart, rowStart + 60);
+    const ntRow = mol.slice(rowStart, rowStart + 60)
+      .map(n => `<span class="b${n.src}">${n.b}</span>`).join('');
+    let aaRow = '';
+    const phase = (rowStart + offset) % 3;
+    for(let i = 0; i < chunk.length; i++){
+      const pos = rowStart + i + offset;
+      if(pos % 3 === 0 && i + 2 < chunk.length){
+        const codon = s.slice(rowStart + i, rowStart + i + 3);
+        const aa = (typeof CODONS !== 'undefined' ? CODONS[codon] : null) || '?';
+        aaRow += `<span class="${aaClassFor(aa)}" style="display:inline-block;width:3ch;text-align:center">${aa}</span>`;
+      } else if(pos % 3 !== 0){
+        // skip — handled by codon start
+      } else {
+        aaRow += `<span style="display:inline-block;width:1ch"> </span>`;
+      }
+    }
+    h += `<div class="strand seq">5'-${ntRow}-3'</div>`;
+    if(aaRow) h += `<div class="strand seq aa-row">&nbsp;&nbsp;&nbsp;${aaRow}</div>`;
+  }
+  return h;
+}
+
+export function renderDNARows(mol){
+  let h = '';
+  for(let i = 0; i < mol.length; i += 60){
+    const chunk = mol.slice(i, i+60);
+    const top = chunk.map(n => `<span class="b${n.src}">${n.b}</span>`).join('');
+    const bot = chunk.map(n => `<span class="b${n.src}">${(typeof comp === 'function' ? comp(n.b) : n.b)}</span>`).join('');
+    h += `<div class="strand seq">5'-${top}-3'</div>`+
+         `<div class="strand seq">3'-${bot}-5'</div>`;
+  }
+  return h;
+}
+
+export function renderFullSpliced(res){
+  if(!res || !res.fullMol) return '';
+  let h = '<div class="endbox" style="margin-top:12px"><h3>Mature coding sequence (V(D)J + constant region)</h3>';
+  h += renderTranslationRows(res.fullMol);
+  if(res.matureAA){
+    h += `<div class="hint" style="margin-top:4px"><b>Protein:</b> `+
+      res.matureAA.split('').map(aa=>`<span class="${aaClassFor(aa)}">${aa}</span>`).join('')+
+      `</div>`;
+  }
+  h += '</div>';
+  return h;
+}
+
+export function renderProteinChain(aaStr){
+  if(!aaStr) return '';
+  return aaStr.split('').map(aa => `<span class="${aaClassFor(aa)}">${aa}</span>`).join('');
+}

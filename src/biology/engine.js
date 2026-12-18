@@ -3,12 +3,12 @@
 import { comp, revcompNT, mkNT, toStr, CODONS, translate } from './core.js';
 import { CONSTANT } from '../data/segments.js';
 
-const MAX_HAIRPIN_OFFSET = 4;
+export const MAX_HAIRPIN_OFFSET = 4;
 
-function cloneNTArr(a){ return (a||[]).map(n => n ? {b:n.b,src:n.src} : null); }
-function complementNT(n){ return n ? {b:comp(n.b),src:n.src} : null; }
+export function cloneNTArr(a){ return (a||[]).map(n => n ? {b:n.b,src:n.src} : null); }
+export function complementNT(n){ return n ? {b:comp(n.b),src:n.src} : null; }
 
-function syncLegacyEnd(e){
+export function syncLegacyEnd(e){
   if(!e) return e;
   const n=Math.max(e.top.length,e.bottom.length);
   let topMissing=0,bottomMissing=0;
@@ -67,7 +67,7 @@ function syncLegacyEnd(e){
   return e;
 }
 
-function codingProductContribution(e){
+export function codingProductContribution(e){
   if(!e) return [];
   const n=Math.max(e.top.length,e.bottom.length);
   const core=[];
@@ -111,7 +111,7 @@ function codingProductContribution(e){
   return N.concat(P,core);
 }
 
-function assertEndNIntegrity(e){
+export function assertEndNIntegrity(e){
   if(!e) return true;
   const nCount=(e.nAdded||'').length;
   /* `e` may be a previously ligated DJ intermediate.  Its physical strands can
@@ -122,7 +122,7 @@ function assertEndNIntegrity(e){
   return (e.junctionNSeq||'').length===nCount;
 }
 
-function openHairpin(ntArr, side, c){
+export function openHairpin(ntArr, side, c){
   const k=Math.abs(c), L=ntArr.length;
   // The molecular engine itself permits any physically representable opening.
   // The guided UI restricts clickable choices to +/-4; Monte Carlo uses the
@@ -155,7 +155,7 @@ function openHairpin(ntArr, side, c){
   return syncLegacyEnd(e);
 }
 
-function strandGaps(e){
+export function strandGaps(e){
   let topMissing=0,bottomMissing=0;
   const n=Math.max(e.top.length,e.bottom.length);
   for(let i=0;i<n;i++){
@@ -164,14 +164,14 @@ function strandGaps(e){
   }
   return {topMissing,bottomMissing,blunt:topMissing===0 && bottomMissing===0};
 }
-const ohLen = e => { const g=strandGaps(e); return Math.max(g.topMissing,g.bottomMissing); };
+export const ohLen = e => { const g=strandGaps(e); return Math.max(g.topMissing,g.bottomMissing); };
 
 /* The coding ends are antiparallel.  At a right-facing end the coding
    (top) strand terminates at the junction with its 3'-OH; at a left-facing
    end the template (bottom) strand does.  Polymerase activity therefore
    always extends the appropriate strand at that junction-facing 3' end.
    TdT may use that free 3'-OH whether the end is blunt or overhanging. */
-function junction3PrimeIndex(e,strand){
+export function junction3PrimeIndex(e,strand){
   if(!e) return -1;
   const a=strand==='top'?e.top:e.bottom;
   if(e.side==='right'){
@@ -181,7 +181,7 @@ function junction3PrimeIndex(e,strand){
   }
   return -1;
 }
-function free3OHAvailable(e){
+export function free3OHAvailable(e){
   if(!e) return false;
   /* TdT needs an exposed 3′-OH at the actual junction-facing terminus.
      A recessed 3′ end created by a 5′ overhang is NOT a substrate. */
@@ -192,12 +192,12 @@ function free3OHAvailable(e){
   const i=junction3PrimeIndex(e,'bottom');
   return i===0 && !!e.bottom[i];
 }
-const tdtAllowed=free3OHAvailable;
+export const tdtAllowed=free3OHAvailable;
 
 /* Template-dependent fill-in is possible only when the junction-facing
    3'-OH has an unpaired template nucleotide immediately beyond it.
    Each click performs exactly one polymerization step. */
-function canFillCoding(e){
+export function canFillCoding(e){
   if(!e || e.side!=='right') return false;
   const g=strandGaps(e);
   /* A 3′-OH on the top strand can fill a downstream missing bottom base only
@@ -205,13 +205,13 @@ function canFillCoding(e){
   const i=junction3PrimeIndex(e,'top');
   return i>=0 && i+1<Math.max(e.top.length,e.bottom.length) && !e.top[i+1] && !!e.bottom[i+1];
 }
-function canFillTemplate(e){
+export function canFillTemplate(e){
   if(!e || e.side!=='left') return false;
   const i=junction3PrimeIndex(e,'bottom');
   return i>0 && !e.bottom[i-1] && !!e.top[i-1];
 }
 
-function addN(e,bases){
+export function addN(e,bases){
   const clean=(bases||'').toUpperCase().replace(/[^ACGT]/g,'');
   if(!clean || !tdtAllowed(e)) return e;
   /* The interactive controls pass one base at a time, while the Monte Carlo
@@ -252,7 +252,7 @@ function addN(e,bases){
   return syncLegacyEnd(out);
 }
 
-function fillCodingStrand(e){
+export function fillCodingStrand(e){
   if(!canFillCoding(e)) return e;
   const out=Object.assign({},e,{top:cloneNTArr(e.top),bottom:cloneNTArr(e.bottom)});
   const i=junction3PrimeIndex(e,'top')+1;
@@ -261,7 +261,7 @@ function fillCodingStrand(e){
   out.top[i]={b:comp(out.bottom[i].b),src:'F'};
   return syncLegacyEnd(out);
 }
-function fillTemplateStrand(e){
+export function fillTemplateStrand(e){
   if(!canFillTemplate(e)) return e;
   const out=Object.assign({},e,{top:cloneNTArr(e.top),bottom:cloneNTArr(e.bottom)});
   const i=junction3PrimeIndex(e,'bottom')-1;
@@ -275,7 +275,7 @@ function fillTemplateStrand(e){
    the opposing DNA end as the template.  This models short microhomology / gap
    filling without ever synthesizing DNA 3′→5′.  One click/iteration performs
    one nucleotide of templated synthesis. */
-function threePrimeOverhang(e){
+export function threePrimeOverhang(e){
   if(!e) return null;
   const g=strandGaps(e);
   if(!g.topMissing && !g.bottomMissing) return null;
@@ -300,7 +300,7 @@ function threePrimeOverhang(e){
    cohesive overhang; no 3'→5' synthesis is ever performed. This is a teaching
    abstraction of end-bridging/template-dependent synthesis, not a claim that
    Pol μ literally copies a fixed geometric array position. */
-function endGeometry(e){
+export function endGeometry(e){
   if(!e) return {kind:'none',len:0,seq:[]};
   const g=strandGaps(e), n=Math.max(e.top.length,e.bottom.length);
   if(g.blunt) return {kind:'blunt',len:0,seq:[]};
@@ -326,7 +326,7 @@ function endGeometry(e){
    has a recessed 3′-OH (a blunt/5′-overhang partner). The ends are treated as
    bridged by the NHEJ complex. Synthesis itself remains strictly 5′→3′ and
    fills the opposing gap with bases complementary to the 3′ overhang. */
-function isWatsonPaired(e){
+export function isWatsonPaired(e){
   if(!e) return false;
   const n=Math.max(e.top.length,e.bottom.length);
   for(let i=0;i<n;i++){
@@ -334,7 +334,7 @@ function isWatsonPaired(e){
   }
   return true;
 }
-function markMuBridge(left,right,base){
+export function markMuBridge(left,right,base){
   const L=cloneEnd(left), R=cloneEnd(right);
   L.muBridge=true; R.muBridge=true;
   L.muBridgeBase=base||null; R.muBridgeBase=base||null;
@@ -350,7 +350,7 @@ function markMuBridge(left,right,base){
    a new base inside either duplex array.  This prevents the teaching diagram
    from becoming non-Watson–Crick while retaining the biologically important
    5′→3′ polymerase step. */
-function partnerFillStep(left,right){
+export function partnerFillStep(left,right){
   if(!left || !right) return null;
   const lg=endGeometry(left), rg=endGeometry(right);
 
@@ -455,15 +455,15 @@ function partnerFillStep(left,right){
   return result;
 }
 
-function cloneEnd(e){ return Object.assign({},e,{top:cloneNTArr(e.top),bottom:cloneNTArr(e.bottom),plus:(e.plus||[]).map(n=>({b:n.b,src:n.src})),junctionPSeq:e.junctionPSeq||'',junctionNSeq:e.junctionNSeq||''}); }
-function partnerFillAvailable(left,right){ return !!partnerFillStep(left,right); }
+export function cloneEnd(e){ return Object.assign({},e,{top:cloneNTArr(e.top),bottom:cloneNTArr(e.bottom),plus:(e.plus||[]).map(n=>({b:n.b,src:n.src})),junctionPSeq:e.junctionPSeq||'',junctionNSeq:e.junctionNSeq||''}); }
+export function partnerFillAvailable(left,right){ return !!partnerFillStep(left,right); }
 /* v67 guided junction resolver.
    Basic/Easy deliberately compress end-processing into one button, but they
    still use the same physical two-strand state as Hard.  This resolver first
    consumes any ordinary template-filled 5' overhangs and then resolves a
    remaining 3' overhang against the opposite end.  It never copies from the
    legacy `plus` string and never synthesizes 3'->5'. */
-function guidedJunctionState(left,right){
+export function guidedJunctionState(left,right){
   let L=cloneEnd(left), R=cloneEnd(right);
   const maxSteps=128;
   for(let step=0; step<maxSteps; step++){
@@ -510,7 +510,7 @@ function guidedJunctionState(left,right){
    authoritative ends.  Bottom-strand TdT bases are converted to their coding-
    strand complements by codingProductContribution(), while P/N provenance is
    retained. */
-function guidedCodingJoint(left,right){
+export function guidedCodingJoint(left,right){
   if(!left || !right) return null;
   /* Basic/Easy intentionally abstract the exact NHEJ compatibility pathway.
      The physical end state is still retained and validated for TdT provenance,
@@ -525,7 +525,7 @@ function guidedCodingJoint(left,right){
   return mol.length ? mol : null;
 }
 
-function fillAndLigateGuided(left,right){
+export function fillAndLigateGuided(left,right){
   if(!left || !right) return null;
 
   /* Try the explicit resolver for the displayed intermediate, but Basic/Easy
@@ -548,7 +548,7 @@ function fillAndLigateGuided(left,right){
    gap/incompatible-end joining, but this stricter rule makes the physical
    end state visible to students without pretending those less-common pathways
    are equivalent to ordinary cohesive-end ligation. */
-function overhangProfile(e){
+export function overhangProfile(e){
   if(!e) return null;
   const g=strandGaps(e), n=Math.max(e.top.length,e.bottom.length);
   if(g.blunt) return {kind:'blunt',length:0,seq:''};
@@ -574,7 +574,7 @@ function overhangProfile(e){
   }
   return null;
 }
-function complementaryOverhangs(left,right){
+export function complementaryOverhangs(left,right){
   const a=overhangProfile(left), b=overhangProfile(right);
   if(!a||!b || a.kind==='blunt' || b.kind==='blunt' || a.length!==b.length) return false;
   /* The two exposed strands face one another at the junction.  Their displayed
@@ -585,13 +585,13 @@ function complementaryOverhangs(left,right){
     (a.kind==='5bottom'&&b.kind==='5top') || (a.kind==='5top'&&b.kind==='5bottom')
   );
 }
-function canLigateHard(left,right){
+export function canLigateHard(left,right){
   if(!left||!right) return false;
   if(left.muBridge && right.muBridge) return true;
   const a=overhangProfile(left), b=overhangProfile(right);
   return !!a && !!b && ((a.kind==='blunt' && b.kind==='blunt') || complementaryOverhangs(left,right));
 }
-function ligateJoinProducts(left,right){
+export function ligateJoinProducts(left,right){
   if(!left || !right || !canLigateHard(left,right)) return null;
 
   /* The final coding-joint sequence is the 5'→3' coding strand: the actual
@@ -612,7 +612,7 @@ function ligateJoinProducts(left,right){
   return mol.length ? mol : null;
 }
 
-function junctionTerminalIndex(e,strand){
+export function junctionTerminalIndex(e,strand){
   if(!e) return -1;
   const a=strand==='top'?e.top:e.bottom;
   if(e.side==='right'){
@@ -622,14 +622,14 @@ function junctionTerminalIndex(e,strand){
   }
   return -1;
 }
-function chewCodingStrand(e){
+export function chewCodingStrand(e){
   const out=Object.assign({},e,{top:cloneNTArr(e.top),bottom:cloneNTArr(e.bottom)});
   const i=junctionTerminalIndex(e,'top');
   if(i<0) return e;
   out.top[i]=null;
   return syncLegacyEnd(out);
 }
-function chewTemplateStrand(e){
+export function chewTemplateStrand(e){
   const out=Object.assign({},e,{top:cloneNTArr(e.top),bottom:cloneNTArr(e.bottom)});
   const i=junctionTerminalIndex(e,'bottom');
   if(i<0) return e;
@@ -637,21 +637,21 @@ function chewTemplateStrand(e){
   return syncLegacyEnd(out);
 }
 
-function endIsBlunt(e){ return !!e && strandGaps(e).blunt; }
-function ligate(left,right){
+export function endIsBlunt(e){ return !!e && strandGaps(e).blunt; }
+export function ligate(left,right){
   if(!endIsBlunt(left) || !endIsBlunt(right)) return null;
   return left.plus.concat(right.plus);
 }
 /* Monte Carlo has no interactive fill/chew choices yet.  Preserve its
    stochastic processing model while the guided ligation rule is now blunt-end
    specific. */
-function ligateMC(left,right){
+export function ligateMC(left,right){
   if(!left||!right) return null;
   const mol=codingProductContribution(left).concat(codingProductContribution(right));
   return mol.length ? mol : null;
 }
 
-function translateSpaced(s, frame=0){
+export function translateSpaced(s, frame=0){
   const codons=[], aa=[];
   for(let i=frame; i+3<=s.length; i+=3){
     const c=s.slice(i,i+3); codons.push(c); aa.push(CODONS[c] || 'X');
@@ -665,7 +665,7 @@ function translateSpaced(s, frame=0){
    the terminal J nucleotide + the first two C-region nucleotides form one codon.
    We explicitly translate the nucleotide sequence across that junction rather
    than trusting a precomputed J frame annotation. */
-function constantModel(locus, jSeg=null){
+export function constantModel(locus, jSeg=null){
   if(locus==='TRB'){
     // Human TRB contains two distinct D-J-C clusters. TRBJ1 genes belong to
     // the TRBC1 cluster; TRBJ2 genes belong to the TRBC2 cluster. The selected
@@ -677,7 +677,7 @@ function constantModel(locus, jSeg=null){
   }
   return CONSTANT[locus];
 }
-function buildSplicedCodingSequence(mol, jSeg, locus){
+export function buildSplicedCodingSequence(mol, jSeg, locus){
   /*
    * Biological model:
    *   1. V(D)J recombination creates the rearranged V-(D)-J exon.
@@ -788,7 +788,7 @@ function buildSplicedCodingSequence(mol, jSeg, locus){
     phaseOK
   };
 }
-function assess(mol, jSeg, locus='IGH'){
+export function assess(mol, jSeg, locus='IGH'){
   const c = constantModel(locus, jSeg);
   if(c && c.seq) return buildSplicedCodingSequence(mol,jSeg,locus);
   const s = toStr(mol), jStart = mol.findIndex(n => n.src === 'J');
@@ -835,7 +835,7 @@ function assess(mol, jSeg, locus='IGH'){
    Keep all stochastic parameters in this table so they can be
    adjusted manually without changing the simulation engine.
    ============================================================ */
-const MC_PARAMS = {
+export const MC_PARAMS = {
   hairpin: {
     distribution: 'discrete Gaussian',
     center: 0,
@@ -869,7 +869,7 @@ const MC_PARAMS = {
 };
 
 /* ---------- Monte Carlo stochastic primitives ---------- */
-function randDiscreteGaussian(rng, min, max, sigma=1, center=0){
+export function randDiscreteGaussian(rng, min, max, sigma=1, center=0){
   const vals=[]; let total=0;
   for(let x=min;x<=max;x++){
     const d=(x-center)/sigma, w=Math.exp(-0.5*d*d);
@@ -879,24 +879,24 @@ function randDiscreteGaussian(rng, min, max, sigma=1, center=0){
   for(const [x,w] of vals){ r-=w; if(r<=0) return x; }
   return vals[vals.length-1][0];
 }
-function randPoisson(rng, lambda){
+export function randPoisson(rng, lambda){
   if(lambda<=0) return 0;
   const L=Math.exp(-lambda); let k=0, p=1;
   do { k++; p*=rng(); } while(p>L);
   return k-1;
 }
-function randTdTBase(rng){
+export function randTdTBase(rng){
   const r=rng();
   if(r<MC_PARAMS.tdt.nucleotideDistribution.GC) return rng()<0.5?'G':'C';
   return rng()<0.5?'A':'T';
 }
-function mcLambdaFor(locus, stage){
+export function mcLambdaFor(locus, stage){
   const p=MC_PARAMS.tdt.poissonLambda[locus];
   return p && p[stage] != null ? p[stage] : 0;
 }
 
 /* locus plans */
-const PLAN = {
+export const PLAN = {
  IGH:{V:'IGHV',D:'IGHD',J:'IGHJ',steps:[['D','J'],['V','DJ']]},
  IGK:{V:'IGKV',J:'IGKJ',steps:[['V','J']],edit:true},
  IGL:{V:'IGLV',J:'IGLJ',steps:[['V','J']],edit:false},
@@ -905,7 +905,7 @@ const PLAN = {
  TRG:{V:'TRGV',J:'TRGJ',steps:[['V','J']],edit:false},
  TRD:{V:'TRDV',D:'TRDD',J:'TRDJ',steps:[['D','J'],['V','DJ']]}
 };
-const LINEAGE = {
+export const LINEAGE = {
  B: {name:'B cell',      loci:['IGH','IGK','IGL'], label:{IGH:'Ig heavy chain',IGK:'Ig \u03BA light chain',IGL:'Ig \u03BB light chain'}},
  ab:{name:'\u03B1\u03B2 T cell', loci:['TRB','TRA'], label:{TRB:'TCR \u03B2 chain',TRA:'TCR \u03B1 chain'}},
  gd:{name:'\u03B3\u03B4 T cell', loci:['TRD','TRG'], label:{TRD:'TCR \u03B4 chain',TRG:'TCR \u03B3 chain'}}
@@ -915,7 +915,7 @@ const LINEAGE = {
    Static IMGT gene order is the starting chromosome. After each secondary V-J
    join, the remaining Vκ array is updated to model deletion versus inversion.
    This is a teaching-level locus model, not a full chromosome sequence. */
-function initKappaGenome(){
+export function initKappaGenome(){
   const vs=(DATA.IGKV||[]).filter(r=>(r.func||'F')==='F' && r.genomicOrder!=null)
     .map(r=>({id:r.id,originalOrder:r.genomicOrder,originalOrientation:r.genomicOrientation||'unknown',currentOrientation:r.genomicOrientation||'unknown'}))
     .sort((a,b)=>a.originalOrder-b.originalOrder);
@@ -924,17 +924,17 @@ function initKappaGenome(){
     .sort((a,b)=>a.genomicOrder-b.genomicOrder);
   return {v:vs,j:js,usedJ:[],history:[]};
 }
-function flipKappaOrientation(o){ return o==='direct'?'opposite':(o==='opposite'?'direct':'unknown'); }
-function kappaStateForV(id){ return S&&S.kappaGenome ? S.kappaGenome.v.find(x=>x.id===id) : null; }
-function kappaAvailableVIds(){ return new Set((S&&S.kappaGenome?S.kappaGenome.v:[]).map(x=>x.id)); }
-function kappaAvailableJIds(){
+export function flipKappaOrientation(o){ return o==='direct'?'opposite':(o==='opposite'?'direct':'unknown'); }
+export function kappaStateForV(id){ return S&&S.kappaGenome ? S.kappaGenome.v.find(x=>x.id===id) : null; }
+export function kappaAvailableVIds(){ return new Set((S&&S.kappaGenome?S.kappaGenome.v:[]).map(x=>x.id)); }
+export function kappaAvailableJIds(){
   const g=S&&S.kappaGenome;
   if(!g) return new Set();
   const usedOrders=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
   const last=usedOrders.length ? Math.max(...usedOrders) : -Infinity;
   return new Set(g.j.filter(x=>x.genomicOrder>last).map(x=>x.id));
 }
-function applyKappaRearrangement(V,J){
+export function applyKappaRearrangement(V,J){
   if(!S||curLocus()!=='IGK'||!S.kappaGenome||!V||!J) return null;
   const g=S.kappaGenome, vi=g.v.findIndex(x=>x.id===V.id); if(vi<0) return null;
   const state=g.v[vi], before=g.v.slice(0,vi), downstream=g.v.slice(vi+1);
@@ -949,18 +949,18 @@ function applyKappaRearrangement(V,J){
   g.history.push({V:V.id,J:J.id,mechanism,originalOrder:state.originalOrder,originalOrientation:state.originalOrientation,currentOrientation:state.currentOrientation,remainingV:g.v.map(x=>x.id),remainingJ:g.j.filter(x=>!g.usedJ.includes(x.id)).map(x=>x.id)});
   return mechanism;
 }
-function kappaGenomeSummary(){
+export function kappaGenomeSummary(){
   if(!S||!S.kappaGenome) return '';
   return `${S.kappaGenome.v.length} κ V segments and ${kappaAvailableJIds().size} downstream J segments remain available on this allele.`;
 }
 
-function trbJAllowedForD(dSeg, jSeg){
+export function trbJAllowedForD(dSeg, jSeg){
   if(!dSeg || !jSeg) return true;
   if(dSeg.id === 'TRBD1') return /^TRBJ1-/.test(jSeg.id) || /^TRBJ2-/.test(jSeg.id);
   if(dSeg.id === 'TRBD2') return /^TRBJ2-/.test(jSeg.id);
   return true;
 }
-function pool(group, mode){
+export function pool(group, mode){
   if(mode === 'basic') return basicPool(group);
   const all = DATA[group] || [];
   let out = all.filter(r => (r.func || 'F') === 'F');
@@ -993,14 +993,14 @@ function pool(group, mode){
 }
 
 /* headless random play, for Monte Carlo */
-function randCut(rng, ntArr){
+export function randCut(rng, ntArr){
   // Monte Carlo is governed by the configured Gaussian distribution, not
   // the +/-4 nt teaching limit used by the guided UI. The coding-end length
   // is the only hard physical bound.
   const max=Math.max(0, ntArr.length-1);
   return randDiscreteGaussian(rng, -max, max, MC_PARAMS.hairpin.sigma, MC_PARAMS.hairpin.center);
 }
-function randomJoin(leftNT, rightNT, rng, locus, stage){
+export function randomJoin(leftNT, rightNT, rng, locus, stage){
   let L = openHairpin(leftNT, 'right', randCut(rng,leftNT));
   let R = openHairpin(rightNT, 'left', randCut(rng,rightNT));
   if(!L || !R) return null;
@@ -1022,7 +1022,7 @@ function randomJoin(leftNT, rightNT, rng, locus, stage){
   }
   return ligateMC(L,R);
 }
-function simulateLocus(locus, rng, mode){
+export function simulateLocus(locus, rng, mode){
   const p = PLAN[locus];
   const pick = g => {
     const all = DATA[g] || [];
@@ -1050,7 +1050,7 @@ function simulateLocus(locus, rng, mode){
   if(!mol) return {ok:false};
   return assess(mol,J,locus);
 }
-function weightedChoice(rng, choices){
+export function weightedChoice(rng, choices){
   const available=choices.filter(x=>x.weight>0);
   const total=available.reduce((a,x)=>a+x.weight,0);
   if(!total) return null;
@@ -1064,22 +1064,22 @@ function weightedChoice(rng, choices){
    J-C cassette and updates the remaining V array according to direct vs
    inversional V-J joining. The caller decides whether to edit again, switch
    allele, or switch light-locus using the common MC probabilities. */
-function mcInitEditableGenome(locus){
+export function mcInitEditableGenome(locus){
   if(locus==='IGL') return initLambdaGenomeHeadless();
   const vs=(DATA.IGKV||[]).filter(r=>(r.func||'F')==='F' && r.genomicOrder!=null).map(r=>({id:r.id,seq:r.seq,originalOrder:r.genomicOrder,originalOrientation:r.genomicOrientation||'unknown',currentOrientation:r.genomicOrientation||'unknown'})).sort((a,b)=>a.originalOrder-b.originalOrder);
   const js=(DATA.IGKJ||[]).filter(r=>(r.func||'F')==='F' && r.genomicOrder!=null).map(r=>({id:r.id,seq:r.seq,genomicOrder:r.genomicOrder,orientation:'direct',functional:true})).sort((a,b)=>a.genomicOrder-b.genomicOrder);
   return {v:vs,j:js,usedJ:[],history:[]};
 }
-function initLambdaGenomeHeadless(){
+export function initLambdaGenomeHeadless(){
   const vs=(DATA.IGLV||[]).filter(r=>(r.func||'F')==='F').map((r,i)=>({id:r.id,seq:r.seq,originalOrder:r.genomicOrder||i+1,originalOrientation:r.genomicOrientation||'direct',currentOrientation:r.genomicOrientation||'direct'})).sort((a,b)=>a.originalOrder-b.originalOrder);
   return {v:vs,j:IGL_JC_CASSETTES.map(x=>{ const jr=(DATA.IGLJ||[]).find(r=>r.id===x.j); return {id:x.j,seq:jr&&jr.seq,genomicOrder:x.genomicOrder,orientation:x.orientation,functional:x.functional}; }),usedJ:[],history:[]};
 }
-function mcAvailableJ(g){
+export function mcAvailableJ(g){
   const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
   const last=used.length?Math.max(...used):-Infinity;
   return g.j.filter(x=>x.genomicOrder>last && x.functional);
 }
-function mcApplyEditableRearrangement(g,V,J){
+export function mcApplyEditableRearrangement(g,V,J){
   const vi=g.v.findIndex(x=>x.id===V.id); if(vi<0) return null;
   const state=g.v[vi], before=g.v.slice(0,vi), downstream=g.v.slice(vi+1);
   let mechanism;
@@ -1088,7 +1088,7 @@ function mcApplyEditableRearrangement(g,V,J){
   g.usedJ.push(J.id); g.history.push({V:V.id,J:J.id,mechanism,remainingV:g.v.map(x=>x.id),remainingJ:mcAvailableJ(g).map(x=>x.id)});
   return mechanism;
 }
-function simulateEditableLocus(locus,rng,mode,g){
+export function simulateEditableLocus(locus,rng,mode,g){
   if(!g || !g.v.length || !mcAvailableJ(g).length) return {ok:false,exhausted:true};
   const Vs=g.v.slice(), Js=mcAvailableJ(g), V=Vs[Math.floor(rng()*Vs.length)], J=Js[Math.floor(rng()*Js.length)];
   const r=simulateLocusWithSegments(locus,V,J,rng,mode);
@@ -1096,7 +1096,7 @@ function simulateEditableLocus(locus,rng,mode,g){
   mcApplyEditableRearrangement(g,V,J);
   return {ok:false,res:r,V,J,exhausted:!g.v.length||!mcAvailableJ(g).length};
 }
-function simulateLocusWithSegments(locus,V,J,rng,mode){
+export function simulateLocusWithSegments(locus,V,J,rng,mode){
   if(locus==='IGK'||locus==='IGL'){
     const mol=randomJoin(mkNT(V.seq,'V'),mkNT(J.seq,'J'),rng,locus,'VJ');
     if(!mol) return {ok:false};
@@ -1104,7 +1104,7 @@ function simulateLocusWithSegments(locus,V,J,rng,mode){
   }
   return simulateLocus(locus,rng,mode);
 }
-function simulateBLight(rng, mode){
+export function simulateBLight(rng, mode){
   const k=[{available:true,editing:0,genome:mcInitEditableGenome('IGK')},{available:true,editing:0,genome:mcInitEditableGenome('IGK')}];
   const l=[{available:true,editing:0,genome:mcInitEditableGenome('IGL')},{available:true,editing:0,genome:mcInitEditableGenome('IGL')}];
   let current=weightedChoice(rng,[{key:'K0',weight:MC_PARAMS.lightChainSelection.initial.IGK},{key:'L0',weight:MC_PARAMS.lightChainSelection.initial.IGL}]);
@@ -1154,7 +1154,7 @@ function simulateBLight(rng, mode){
   }
   return {ok:false};
 }
-function simulateCell(lin, rng, mode){
+export function simulateCell(lin, rng, mode){
   const L=LINEAGE[lin];
   const first=L.loci[0];
   let firstOK=false;
@@ -1170,15 +1170,15 @@ function simulateCell(lin, rng, mode){
    GUI
    ============================================================ */
 const $ = id => document.getElementById(id);
-let S = null;   // session state
+export let S = null;   // session state
 
 /* Basic mode exposes one defined human Ig heavy-chain segment set. */
-const BASIC_SEGMENTS = {
+export const BASIC_SEGMENTS = {
   IGHV: ['IGHV1-69'],
   IGHD: ['IGHD4-4'],
   IGHJ: ['IGHJ3']
 };
-const BASIC_VALIDATION = {
+export const BASIC_VALIDATION = {
   'IGHV1-69': {allele:'IGHV1-69*01', accession:'L22582', status:'IMGT current F'},
   'IGHD4-4': {allele:'IGHD4-4*01', accession:'X13972', status:'IMGT current F'},
   'IGHJ3': {allele:'IGHJ3*02', accession:'X86355', status:'IMGT current F'}

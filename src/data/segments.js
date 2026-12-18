@@ -1,6 +1,6 @@
 // Static reference data: FALLBACK, SPACER, IGK meta, CONSTANT models, PLAN, LINEAGE.
 
-const FALLBACK = {
+export const FALLBACK = {
  IGHV:[
   {id:'IGHV1-69',seq:'GAGGACACGGCCGTGTATTACTGTGCGAGAGA',func:'F'},
   {id:'IGHV3-23',seq:'GACACGGCTGTGTATTACTGTGCGAAAGA',func:'F'},
@@ -129,7 +129,7 @@ const FALLBACK = {
  ]
 };
 
-const SPACER = {
+export const SPACER = {
  IGHV:{p3:23}, IGHD:{p5:12,p3:12}, IGHJ:{p5:23},
  IGKV:{p3:12}, IGKJ:{p5:23},
  IGLV:{p3:23}, IGLJ:{p5:12},
@@ -139,9 +139,9 @@ const SPACER = {
  TRDV:{p3:23}, TRDD:{p5:12,p3:23}, TRDJ:{p5:12}
 };
 
-const IGK_META_ORDER = {"IGKV3D-7":1,"IGKV1D-7-1":1.1,"IGKV1D-8":2,"IGKV1D-43":3,"IGKV3D-11":6,"IGKV1D-12":7,"IGKV1D-13":8,"IGKV3D-15":10,"IGKV1D-16":11,"IGKV1D-17":12,"IGKV3D-20":16,"IGKV6D-21":17,"IGKV2D-26":22,"IGKV2D-28":24,"IGKV2D-29":25,"IGKV2D-30":26,"IGKV1D-33":29,"IGKV1D-39":35,"IGKV2D-40":36,"IGKV1D-40-1":36.1,"IGKV1-40-1":36.2,"IGKV2-40":37,"IGKV1-39":38,"IGKV1-33":44,"IGKV2-30":47,"IGKV2-28":49,"IGKV1-27":50,"IGKV2-24":53,"IGKV6-21":56,"IGKV3-20":57,"IGKV1-17":60,"IGKV1-16":61,"IGKV3-15":62,"IGKV1-13":64,"IGKV1-12":65,"IGKV3-11":66,"IGKV1-9":68,"IGKV1-8":69,"IGKV1-6":71,"IGKV1-5":72,"IGKV5-2":75,"IGKV4-1":76};
-const IGK_META_ORIENT = {"IGKV3D-7":'opposite',"IGKV1D-7-1":'opposite',"IGKV1D-8":'opposite',"IGKV1D-43":'opposite',"IGKV3D-11":'opposite',"IGKV1D-12":'opposite',"IGKV1D-13":'opposite',"IGKV3D-15":'opposite',"IGKV1D-16":'opposite',"IGKV1D-17":'opposite',"IGKV3D-20":'opposite',"IGKV6D-21":'opposite',"IGKV2D-26":'opposite',"IGKV2D-28":'opposite',"IGKV2D-29":'opposite',"IGKV2D-30":'opposite',"IGKV1D-33":'opposite',"IGKV1D-39":'opposite',"IGKV2D-40":'opposite',"IGKV1D-40-1":'opposite',"IGKV1-40-1":'direct',"IGKV2-40":'direct',"IGKV1-39":'direct',"IGKV1-33":'direct',"IGKV2-30":'direct',"IGKV2-28":'direct',"IGKV1-27":'direct',"IGKV2-24":'direct',"IGKV6-21":'direct',"IGKV3-20":'direct',"IGKV1-17":'direct',"IGKV1-16":'direct',"IGKV3-15":'direct',"IGKV1-13":'direct',"IGKV1-12":'direct',"IGKV3-11":'direct',"IGKV1-9":'direct',"IGKV1-8":'direct',"IGKV1-6":'direct',"IGKV1-5":'direct',"IGKV5-2":'opposite',"IGKV4-1":'opposite'};
-const IGKJ_META_ORDER = {IGKJ1:77,IGKJ2:78,IGKJ3:79,IGKJ4:80,IGKJ5:81};
+export const IGK_META_ORDER = {"IGKV3D-7":1,"IGKV1D-7-1":1.1,"IGKV1D-8":2,"IGKV1D-43":3,"IGKV3D-11":6,"IGKV1D-12":7,"IGKV1D-13":8,"IGKV3D-15":10,"IGKV1D-16":11,"IGKV1D-17":12,"IGKV3D-20":16,"IGKV6D-21":17,"IGKV2D-26":22,"IGKV2D-28":24,"IGKV2D-29":25,"IGKV2D-30":26,"IGKV1D-33":29,"IGKV1D-39":35,"IGKV2D-40":36,"IGKV1D-40-1":36.1,"IGKV1-40-1":36.2,"IGKV2-40":37,"IGKV1-39":38,"IGKV1-33":44,"IGKV2-30":47,"IGKV2-28":49,"IGKV1-27":50,"IGKV2-24":53,"IGKV6-21":56,"IGKV3-20":57,"IGKV1-17":60,"IGKV1-16":61,"IGKV3-15":62,"IGKV1-13":64,"IGKV1-12":65,"IGKV3-11":66,"IGKV1-9":68,"IGKV1-8":69,"IGKV1-6":71,"IGKV1-5":72,"IGKV5-2":75,"IGKV4-1":76};
+export const IGK_META_ORIENT = {"IGKV3D-7":'opposite',"IGKV1D-7-1":'opposite',"IGKV1D-8":'opposite',"IGKV1D-43":'opposite',"IGKV3D-11":'opposite',"IGKV1D-12":'opposite',"IGKV1D-13":'opposite',"IGKV3D-15":'opposite',"IGKV1D-16":'opposite',"IGKV1D-17":'opposite',"IGKV3D-20":'opposite',"IGKV6D-21":'opposite',"IGKV2D-26":'opposite',"IGKV2D-28":'opposite',"IGKV2D-29":'opposite',"IGKV2D-30":'opposite',"IGKV1D-33":'opposite',"IGKV1D-39":'opposite',"IGKV2D-40":'opposite',"IGKV1D-40-1":'opposite',"IGKV1-40-1":'direct',"IGKV2-40":'direct',"IGKV1-39":'direct',"IGKV1-33":'direct',"IGKV2-30":'direct',"IGKV2-28":'direct',"IGKV1-27":'direct',"IGKV2-24":'direct',"IGKV6-21":'direct',"IGKV3-20":'direct',"IGKV1-17":'direct',"IGKV1-16":'direct',"IGKV3-15":'direct',"IGKV1-13":'direct',"IGKV1-12":'direct',"IGKV3-11":'direct',"IGKV1-9":'direct',"IGKV1-8":'direct',"IGKV1-6":'direct',"IGKV1-5":'direct',"IGKV5-2":'opposite',"IGKV4-1":'opposite'};
+export const IGKJ_META_ORDER = {IGKJ1:77,IGKJ2:78,IGKJ3:79,IGKJ4:80,IGKJ5:81};
 
 /* IGL J/C cassette genomic order */
 export const IGL_JC_CASSETTES = [
@@ -162,7 +162,7 @@ export const IGL_JC_CASSETTES = [
    participates in the first codon created by RNA splicing; cDNA includes it.
    Keeping that distinction explicit prevents the simulator from implying that
    DNA is physically concatenated at the splice junction. */
-const CONSTANT = {
+export const CONSTANT = {
   IGH: {id:'IGHM*01_CH1', gene:'IGHM', accession:'X14940', seq:'AGTGCATCCGCCCCAACCCTTTTCCCCCTCGTCTCCTGTGAGAATTCCCCGTCGGATACGAGCAGCGTGGCCGTTGGCTGCCTCGCACAGGACTTCCTTCCCGACTCCATCACTTTGTCCTGGAAATACAAGAACAACTCTGACATCAGCAGTACCCGGGGCTTCCCATCAGTCCTGAGAGGGGGCAAGTACGCAGCCACCTCACAGGTGCTGCTGCCTTCCAAGGACGTCATGCAGGGCACAGACGAACACGTGGTGTGCAAAGTCCAGCACCCCAACGGCAACAAAGAAAAGAACGTGCCTCTTCCA', jDonorBases:1, cSpliceBases:'GG', expectedJDonor:'G'},
   IGK: {id:'IGKC*01', gene:'IGKC', accession:'J00241', seq:'GAACTGTGGCTGCACCATCTGTCTTCATCTTCCCGCCATCTGATGAGCAGTTGAAATCTGGAACTGCCTCTGTTGTGTGCCTGCTGAATAACTTCTATCCCAGAGAGGCCAAAGTACAGTGGAAGGTGGATAACGCCCTCCAATCGGGTAACTCCCAGGAGAGTGTCACAGAGCAGGACAGCAAGGACAGCACCTACAGCCTCAGCAGCACCCTGACGCTGAGCAAAGCAGACTACGAGAAACACAAAGTCTACGCCTGCGAAGTCACCCATCAGGGCCTGAGCTCGCCCGTCACAAAGAGCTTCAACAGGGGAGAGTGT', jDonorBases:1, cSpliceBases:'GA', cSequenceTrim5:2, expectedJDonor:'C'},
   /* IGLC1*02 is stored in its genomic C-REGION representation. The first two
@@ -179,7 +179,7 @@ const CONSTANT = {
 };
 
 /* locus plans */
-const PLAN = {
+export const PLAN = {
  IGH:{V:'IGHV',D:'IGHD',J:'IGHJ',steps:[['D','J'],['V','DJ']]},
  IGK:{V:'IGKV',J:'IGKJ',steps:[['V','J']],edit:true},
  IGL:{V:'IGLV',J:'IGLJ',steps:[['V','J']],edit:false},
@@ -188,7 +188,7 @@ const PLAN = {
  TRG:{V:'TRGV',J:'TRGJ',steps:[['V','J']],edit:false},
  TRD:{V:'TRDV',D:'TRDD',J:'TRDJ',steps:[['D','J'],['V','DJ']]}
 };
-const LINEAGE = {
+export const LINEAGE = {
  B: {name:'B cell',      loci:['IGH','IGK','IGL'], label:{IGH:'Ig heavy chain',IGK:'Ig \u03BA light chain',IGL:'Ig \u03BB light chain'}},
  ab:{name:'\u03B1\u03B2 T cell', loci:['TRB','TRA'], label:{TRB:'TCR \u03B2 chain',TRA:'TCR \u03B1 chain'}},
  gd:{name:'\u03B3\u03B4 T cell', loci:['TRD','TRG'], label:{TRD:'TCR \u03B4 chain',TRG:'TCR \u03B3 chain'}}
