@@ -27,7 +27,6 @@ function trimDGeneUnit(s){
   return (core.length >= 6 && core.length <= 40) ? core : s;
 }
 
-let DATA = {}, DATA_SRC = 'built-in fallback', D_NOTE = '';
 function loadGermline(){
   const ext = EMBEDDED_GERMLINE;
   const groups = Object.keys(FALLBACK);
