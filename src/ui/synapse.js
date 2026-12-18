@@ -122,7 +122,7 @@ export function synapseStatus(Le, Re, mode) {
   if (!Le && Re)  return { text: 'Right hairpin opened. Now click a cut position on the left hairpin.', cls: 'info' };
 
   // Both open
-  const { canLigateHard } = await import('../biology/engine.js').catch(()=>({}));
+
   // synchronous version — use strandGaps directly
   const lBlunt = strandGaps(Le).blunt;
   const rBlunt = strandGaps(Re).blunt;
