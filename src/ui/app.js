@@ -145,18 +145,6 @@ function lightStateHasSites(locus, idx){
   const j=locus==='IGK' ? kappaAvailableJIdsForGenome(st.genome).size : lambdaAvailableJIdsForGenome(st.genome).size;
   return !!(v && j);
 }
-function kappaAvailableJIdsForGenome(g){
-  if(!g) return new Set();
-  const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
-  const last=used.length?Math.max(...used):-Infinity;
-  return new Set(g.j.filter(x=>x.genomicOrder>last && (x.functional!==false)).map(x=>x.id));
-}
-function lambdaAvailableJIdsForGenome(g){
-  if(!g) return new Set();
-  const used=g.j.filter(x=>g.usedJ.includes(x.id)).map(x=>x.genomicOrder);
-  const last=used.length?Math.max(...used):-Infinity;
-  return new Set(g.j.filter(x=>x.genomicOrder>last && x.functional!==false).map(x=>x.id));
-}
 function activeLightChoices(locus){
   return [0,1].filter(i=>lightStateHasSites(locus,i));
 }
@@ -561,15 +549,6 @@ function chainRole(lin,locus){
   if(lin==='B') return locus==='IGH'?'heavy':'light';
   if(lin==='ab') return locus==='TRB'?'beta':'alpha';
   return locus==='TRD'?'delta':'gamma';
-}
-function wrap60(s){
-  const out=[];
-  for(let i=0;i<s.length;i+=60) out.push(s.slice(i,i+60));
-  return out.join('\n');
-}
-function aaClassFor(mol, start){
-  const srcs=[...new Set(mol.slice(start,start+3).map(n=>n.src))];
-  return srcs.length===1 && ['V','D','J'].includes(srcs[0]) ? 'aa'+srcs[0] : '';
 }
 function renderTranslationRows(mol){
   let h='';
