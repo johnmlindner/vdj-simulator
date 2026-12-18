@@ -1,7 +1,7 @@
 // Monte Carlo simulation — DOM-free stochastic engine
 import { comp, mkNT, toStr } from './core.js';
 import { DATA } from './germline.js';
-import { openHairpin, addN, tdtAllowed, ligateMC, assess } from './engine.js';
+import { openHairpin, addN, tdtAllowed, ligateMC, assess, constantModel as _constantModel } from './engine.js';
 import { PLAN, LINEAGE, IGL_JC_CASSETTES } from '../data/segments.js';
 
 export const MC_PARAMS = {
@@ -359,14 +359,13 @@ export function lambdaGenomeSummary(){ return S&&S.lambdaGenome ? `${S.lambdaGen
    J donor G.  We therefore store the mature C-domain sequence separately and
    expose a genomic C model to the shared splice engine. */
 
-export const _oldConstantModel = constantModel;
-constantModel = function(locus,jSeg){
+function constantModel(locus,jSeg){
   if(locus==='IGL'){
     const c=iglConstantForJ(jSeg); if(!c || !c.genomicSeq) return null;
     return Object.assign({}, c, {seq:c.genomicSeq});
   }
-  return _oldConstantModel(locus,jSeg);
-};
+  return _constantModel(locus,jSeg);
+}
 
 /* ---------- λ constant-domain display during recombination ---------- */
 export function renderIGLConstantPreview(jSeg){

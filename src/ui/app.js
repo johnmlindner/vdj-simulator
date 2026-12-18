@@ -4,7 +4,7 @@
 import { comp, escHTML, escAttr, toStr, mkNT, translate, CODONS,
          storageGet, storageSet, parseStoredArray, parseStoredObject } from '../biology/core.js';
 import { DATA, DATA_SRC, loadGermlineData } from '../biology/germline.js';
-import { openHairpin, addN, tdtAllowed, free3OHAvailable,
+import { openHairpin, addN, tdtAllowed, free3OHAvailable, constantModel as _constantModel,
          canFillCoding, canFillTemplate,
          fillCodingStrand, fillTemplateStrand,
          chewCodingStrand, chewTemplateStrand,
@@ -1012,14 +1012,13 @@ function iglSelectedConstant(jSeg){
 
 /* Rebind the locus-specific constant model so the normal shared splice engine
    is used by both the interactive game and Monte Carlo. */
-const _oldConstantModel = constantModel;
-constantModel = function(locus,jSeg){
+function constantModel(locus,jSeg){
   if(locus==='IGL'){
     const c=iglConstantForJ(jSeg); if(!c || !c.genomicSeq) return null;
     return Object.assign({}, c, {seq:c.genomicSeq});
   }
-  return _oldConstantModel(locus,jSeg);
-};
+  return _constantModel(locus,jSeg);
+}
 
 /* ---------- λ constant-domain display during recombination ---------- */
 // ── Synapse Workshop integration ──────────────────────────────────────────────
