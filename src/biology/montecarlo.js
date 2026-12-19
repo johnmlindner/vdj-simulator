@@ -1,7 +1,7 @@
 // Monte Carlo simulation — DOM-free stochastic engine
 import { comp, mkNT, toStr } from './core.js';
 import { DATA } from './germline.js';
-import { openHairpin, addN, tdtAllowed, ligateMC, assess, constantModel as _constantModel } from './engine.js';
+import { openHairpin, addN, tdtAllowed, ligateMC, assess, constantModel as _constantModel, basicPool } from './engine.js';
 import { PLAN, LINEAGE, IGL_JC_CASSETTES } from '../data/segments.js';
 
 export const MC_PARAMS = {

@@ -2,6 +2,7 @@
 // No DOM access. All functions accept and return plain objects.
 import { comp, revcompNT, mkNT, toStr, CODONS, translate } from './core.js';
 import { CONSTANT } from '../data/segments.js';
+import { DATA } from './germline.js';
 
 export const MAX_HAIRPIN_OFFSET = 4;
 
@@ -959,6 +960,11 @@ export function trbJAllowedForD(dSeg, jSeg){
   if(dSeg.id === 'TRBD1') return /^TRBJ1-/.test(jSeg.id) || /^TRBJ2-/.test(jSeg.id);
   if(dSeg.id === 'TRBD2') return /^TRBJ2-/.test(jSeg.id);
   return true;
+}
+
+export function basicPool(group){
+  const ids = BASIC_SEGMENTS[group] || [];
+  return ids.map(id => (DATA[group] || []).find(r => r.id === id)).filter(Boolean);
 }
 export function pool(group, mode){
   if(mode === 'basic') return basicPool(group);

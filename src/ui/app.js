@@ -4,7 +4,7 @@
 import { comp, escHTML, escAttr, toStr, mkNT, translate, CODONS,
          storageGet, storageSet, storageRemove, parseStoredArray, parseStoredObject } from '../biology/core.js';
 import { DATA, DATA_SRC, loadGermlineData } from '../biology/germline.js';
-import { openHairpin, addN, tdtAllowed, free3OHAvailable, constantModel as _constantModel,
+import { openHairpin, addN, tdtAllowed, free3OHAvailable, constantModel as _constantModel, basicPool,
          canFillCoding, canFillTemplate,
          fillCodingStrand, fillTemplateStrand,
          chewCodingStrand, chewTemplateStrand,
@@ -39,6 +39,22 @@ function updateModeDesc() {
 }
 
 // ── App init ──────────────────────────────────────────────────────────────────
+
+function exportFASTA(){
+  const chains = getSavedChains();
+  const out = [];
+  chains.forEach(c => {
+    out.push('>' + c.id + '|cell=' + c.cellId + '|lineage=' + c.lineage + '|locus=' + c.locus + '|role=' + c.role + '|V=' + (c.V||'') + '|J=' + (c.J||''));
+    out.push(wrap60(c.seq));
+  });
+  if(!out.length){ alert('No completed rearrangements to export.'); return; }
+  const blob = new Blob([out.join('\n') + '\n'], {type:'text/plain'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'vdj_recombined_chains.fasta'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function initApp() {
   loadGermlineData();
   const dse = $('dataSrc'); if (dse) dse.textContent = DATA_SRC;
