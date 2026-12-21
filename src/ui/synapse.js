@@ -179,14 +179,14 @@ export function renderExpertEndCards(Le, Re, muUsed, callbacks) {
     const tdtRow = `<div class="tdtBtnRow">
       <span style="font-size:11px;color:var(--dim)">TdT:</span>
       ${['A','G','C','T'].map(b =>
-        `<button ${tdt?'':'disabled'} onclick="${callbacks.addTdT}('${key}','${b}')">${b}</button>`
+        `<button ${tdt?'':'disabled'} data-action="add-tdt" data-key="${key}" data-base="${b}">${b}</button>`
       ).join('')}
       ${!tdt ? '<span class="hint" style="font-size:10px">no free 3′-OH</span>' : ''}
     </div>`;
 
     const exoRow = `<div class="chewRow">
-      <button ${canChewC?'':'disabled'} onclick="${callbacks.chewCoding}('${key}')">Exonuclease → coding strand</button>
-      <button ${canChewT?'':'disabled'} onclick="${callbacks.chewTemplate}('${key}')">Exonuclease → template strand</button>
+      <button ${canChewC?'':'disabled'} data-action="chew-coding" data-key="${key}">Exonuclease → coding strand</button>
+      <button ${canChewT?'':'disabled'} data-action="chew-template" data-key="${key}">Exonuclease → template strand</button>
     </div>`;
 
     return `<div class="expertEndCard">
