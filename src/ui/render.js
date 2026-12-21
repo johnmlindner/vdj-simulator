@@ -1,6 +1,7 @@
 // Shared rendering utilities — DNA strips, hairpin SVG, translation rows
-import { comp, escHTML, CODONS, toStr } from '../biology/core.js';
+import { comp, escHTML, CODONS, toStr, translate } from '../biology/core.js';
 import { strandGaps, ohLen, MAX_HAIRPIN_OFFSET } from '../biology/engine.js';
+import { iglConstantForJ } from '../biology/igl.js';
 
 export function renderColoredLines(arr, width=60){
   let h='';
@@ -188,6 +189,21 @@ export function renderFullSpliced(res){
   }
   h += '</div>';
   return h;
+}
+
+export function renderIGLConstantPreview(jSegment){
+  if(!jSegment) return '';
+  const constant=iglConstantForJ(jSegment);
+  if(!constant) return '';
+  const sequence=constant.matureSeq || constant.seq || '';
+  return `<div class="endbox" style="margin-top:10px;border-left:3px solid var(--accent)">`+
+    `<h3>Assigned λ constant domain — ${escHTML(constant.id)}</h3>`+
+    `<div class="hint">Automatically determined by the selected J–C cassette (${escHTML(jSegment.id)} → ${escHTML(constant.gene)}). The user does not select the constant domain.</div>`+
+    `<div class="hint mono" style="margin-top:6px"><b>Mature coding sequence</b></div>`+
+    `<div class="strand seq wrappedSeq">5'-${escHTML(wrap60(sequence))}-3'</div>`+
+    `<div class="hint mono" style="margin-top:6px"><b>Translation</b></div>`+
+    `<div class="strand seq wrappedSeq">${escHTML(wrap60(translate(sequence)))}</div>`+
+    `</div>`;
 }
 
 export function renderProteinChain(aaStr){

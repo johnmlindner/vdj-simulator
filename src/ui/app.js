@@ -1,10 +1,10 @@
 // Main application controller
 // Imports biology and renders to DOM; wires up all event handlers.
 
-import { comp, escHTML, escAttr, toStr, mkNT, translate, CODONS,
-         storageGet, storageSet, storageRemove, parseStoredArray, parseStoredObject } from '../biology/core.js';
+import { escHTML, mkNT,
+         storageGet, storageSet, parseStoredArray } from '../biology/core.js';
 import { DATA, DATA_SRC, loadGermlineData } from '../biology/germline.js';
-import { openHairpin, addN, tdtAllowed, free3OHAvailable, constantModel as _constantModel, basicPool,
+import { openHairpin, addN, tdtAllowed, free3OHAvailable,
          canFillCoding, canFillTemplate,
          fillCodingStrand, fillTemplateStrand,
          chewCodingStrand, chewTemplateStrand,
@@ -12,21 +12,27 @@ import { openHairpin, addN, tdtAllowed, free3OHAvailable, constantModel as _cons
          fillAndLigateGuided, guidedJunctionState,
          strandGaps, ohLen, endGeometry, overhangProfile, cloneEnd,
          junctionTerminalIndex, isWatsonPaired,
-         buildSplicedCodingSequence, assess,
+         assess,
          endIsBlunt, ligate, ligateMC, MAX_HAIRPIN_OFFSET } from '../biology/engine.js';
-import { simulateLocus, simulateBLight, mulberry32,
-         initKappaGenome, initLambdaGenome,
-         kappaAvailableVIds, kappaAvailableJIds, kappaAvailableJIdsForGenome,
-         lambdaAvailableVIds, lambdaAvailableJIds, lambdaAvailableJIdsForGenome,
-         applyKappaRearrangement, applyLambdaRearrangement,
-         kappaGenomeSummary, lambdaGenomeSummary,
-         trbJAllowedForD, pool, iglCassetteForJ, renderIGLConstantPreview } from '../biology/montecarlo.js';
-import { PLAN, LINEAGE, BASIC_SEGMENTS, MODE_DESC, SPACER,
-         CONSTANT, IGL_JC_CASSETTES } from '../data/segments.js';
+import {
+  initKappaGenome, initLambdaGenome,
+  kappaAvailableJIdsForGenome, lambdaAvailableJIdsForGenome,
+  applyKappaRearrangement, applyLambdaRearrangement,
+  kappaGenomeSummary, lambdaGenomeSummary
+} from '../biology/light-genome.js';
+import { annotateIGLLocusMetadata as annotateIGLMetadata, iglCassetteForJ } from '../biology/igl.js';
+import { trbJAllowedForD } from '../biology/segment-rules.js';
+import { getSegmentPool } from './segment-pool.js';
+import { initMonteCarloPanel } from './monte-carlo-panel.js';
+import {
+  getSavedChains, bumpStats, bumpCellStarted, bumpCellSuccess,
+  saveSuccess, saveReceptor, renderStats, resetStats
+} from './statistics.js';
+import { PLAN, LINEAGE, MODE_DESC, SPACER } from '../data/segments.js';
 import { renderColoredLines, renderColoredText, renderEnd, renderEndLegacy,
          hairpinMetrics, tdtCutX, hairpinSVG,
          renderTranslationRows, renderDNARows, renderFullSpliced,
-         renderProteinChain, wrap60, aaClassFor } from './render.js';
+         renderProteinChain, wrap60, aaClassFor, renderIGLConstantPreview } from './render.js';
 import { synapseStatus,  renderProgress, renderSynapseDiagram } from './synapse.js';
 
 const $ = id => document.getElementById(id);
@@ -104,7 +110,7 @@ function exportFASTA(){
 
 export function initApp() {
   loadGermlineData();
-  annotateIGLLocusMetadata();
+  annotateIGLMetadata();
   const dse = $('dataSrc');
   if (dse) dse.innerHTML = `Germline and reference sequences: <b>${escHTML(DATA_SRC)}</b>. Human immunoglobulin and T-cell receptor reference annotations are maintained separately from the rearrangement engine.`;
   updateModeDesc();
@@ -122,13 +128,10 @@ export function initApp() {
   });
   $('restartBtn').addEventListener('click', restartToSetup);
   $('resetStats').addEventListener('click', () => {
-    storageRemove(SKEY);
-    storageRemove(XKEY);
-    storageRemove(RKEY);
-    renderStats();
+    resetStats();
   });
   $('exportBtn').addEventListener('click', exportFASTA);
-  $('mcBtn').addEventListener('click', runMC);
+  initMonteCarloPanel();
   renderStats();
 }
 
@@ -362,7 +365,7 @@ function renderStage(){
 }
 
 function pickerHTML(slot, group, title){
-  const arr = pool(group, S.mode);
+  const arr = getSegmentPool(group, S.mode, S, curLocus());
   let h = `<div class="hint">${title}${S.mode === 'basic' ? ' — defined segment set' : ''}</div><div class="picker">`;
   arr.forEach((r, i) => {
     const ps = (r.func || 'F') === 'P' ? ' pseudo' : '';
@@ -379,7 +382,7 @@ function segLabel(segment, index){
 }
 
 window.pickSeg = function(slot, group, i){
-  const r = pool(group, S.mode)[i];
+  const r = getSegmentPool(group, S.mode, S, curLocus())[i];
   if(!r) return;
   S.sel[slot] = r;
   S.sel[slot + 'Group'] = group;
@@ -612,7 +615,7 @@ function finish(mol){
     if(role === 'light' || role === 'alpha' || role === 'gamma') S.chains.light = chain;
     log(`Functional ${locus} chain produced (${chain.id}).`, 'ok');
     if(S.chains.heavy && S.chains.light){
-      saveReceptor(S.lin, S.chains.heavy, S.chains.light);
+      saveReceptor(S.lin, S.chains.heavy, S.chains.light, S.cellId);
       bumpCellSuccess(S.lin);
       log(`Complete ${LINEAGE[S.lin].name} receptor assembled: ${S.cellId}.`, 'ok');
     }
@@ -695,8 +698,8 @@ function showResult(res){
       if(otherLocus.length) h += `<button data-action="choose-light" data-locus="${other}">Try Ig${other==='IGK'?'κ':'λ'}</button>`;
       if(!editAvail && !otherAlleles.length && !otherLocus.length) h += `<button class="danger" data-action="died">Kill cell — no active rearrangements remain</button>`;
       h += `</div>`;
-      if(locus==='IGK'&&S.kappaGenome) h += `<div class="hint" style="margin-top:8px">${escHTML(kappaGenomeSummary())}</div>`;
-      if(locus==='IGL'&&S.lambdaGenome) h += `<div class="hint" style="margin-top:8px">${escHTML(lambdaGenomeSummary())}</div>`;
+      if(locus==='IGK'&&S.kappaGenome) h += `<div class="hint" style="margin-top:8px">${escHTML(kappaGenomeSummary(S.kappaGenome))}</div>`;
+      if(locus==='IGL'&&S.lambdaGenome) h += `<div class="hint" style="margin-top:8px">${escHTML(lambdaGenomeSummary(S.lambdaGenome))}</div>`;
     } else {
       const otherAvail = S.alleleIdx < 1;
       const nl = L.loci[S.locusIdx+1];
@@ -733,6 +736,7 @@ function editWouldLeaveChoices(locus){
   return remainingV>0 && remainingJ;
 }
 function kappaEditAvailable(){ return editWouldLeaveChoices('IGK'); }
+function lambdaEditAvailable(){ return editWouldLeaveChoices('IGL'); }
 window.otherAllele = function(){
   const locus=curLocus();
   if(locus==='IGK'||locus==='IGL') {
@@ -747,13 +751,15 @@ window.editLocus = function(){
   if(locus!=='IGK' && locus!=='IGL') return;
   const V=S.sel.left, J=S.jSeg;
   if(!V || !J) return;
-  const mechanism = locus==='IGK' ? (S.kappaGenome && applyKappaRearrangement(V,J)) : (S.lambdaGenome && applyLambdaRearrangement(V,J));
+  const mechanism = locus==='IGK'
+    ? applyKappaRearrangement(S.kappaGenome,V,J)
+    : applyLambdaRearrangement(S.lambdaGenome,V,J);
   if(!mechanism) return;
   S.editHistory.push({V,J,mechanism,locus}); S.editCount++;
   const st=lightAlleleState(locus); if(st) st.editing=S.editCount;
   if(st && !lightStateHasSites(locus,S.alleleIdx)) st.active=false;
   resetJoin();
-  const summary=locus==='IGK'?kappaGenomeSummary():lambdaGenomeSummary();
+  const summary=locus==='IGK'?kappaGenomeSummary(S.kappaGenome):lambdaGenomeSummary(S.lambdaGenome);
   log(`Receptor editing: ${V.id}-${J.id} was a ${mechanism}al rearrangement. ${mechanism==='deletion' ? 'DNA between V and J was excised.' : `The intervening ${locus==='IGK'?'Vκ':'Vλ'} interval was retained by inversion and its segment order/orientations were flipped.`} ${summary}`, 'warn');
   scrollTopSoon();
 };
@@ -789,285 +795,6 @@ function resetJoin(){
 }
 
 
-/* ---------- statistics / saved chains ---------- */
-const SKEY = 'vdj_stats_v24';
-const XKEY = 'vdj_success_v24';
-const RKEY = 'vdj_receptors_v24';
-
-// ── STATISTICS ───────────────────────────────────────────────────
-function getStats(){ return parseStoredObject(SKEY); }
-function getSavedChains(){ return parseStoredArray(XKEY).filter(c => c && typeof c==='object' && typeof c.id==='string' && typeof c.seq==='string'); }
-function getSavedReceptors(){ return parseStoredArray(RKEY).filter(r => r && typeof r==='object' && typeof r.id==='string'); }
-function bumpStats(lin,locus,ok){
-  const s=getStats(); s[lin]=s[lin]||{cells:0,chains:{}};
-  s[lin].chains[locus]=s[lin].chains[locus]||{n:0,ok:0};
-  s[lin].chains[locus].n++; if(ok) s[lin].chains[locus].ok++;
-  storageSet(SKEY,JSON.stringify(s)); renderStats();
-}
-function bumpCellStarted(lin){
-  const s=getStats(); s[lin]=s[lin]||{started:0,cells:0,chains:{}}; s[lin].started=(s[lin].started||0)+1;
-  storageSet(SKEY,JSON.stringify(s));
-}
-function bumpCellSuccess(lin){
-  const s=getStats(); s[lin]=s[lin]||{cells:0,chains:{}}; s[lin].cells=(s[lin].cells||0)+1;
-  storageSet(SKEY,JSON.stringify(s)); renderStats();
-}
-function saveSuccess(chain){
-  try { const a=getSavedChains(); a.push(chain); storageSet(XKEY,JSON.stringify(a.slice(-1000))); } catch(e){}
-}
-function saveReceptor(lin,a,b){
-  try {
-    const arr=getSavedReceptors();
-    if(arr.some(x=>x.cellId===S.cellId)) return;
-    arr.push({id:S.cellId,lineage:lin,heavyId:a.id,lightId:b.id,heavy:a.id,light:b.id,t:Date.now()});
-    storageSet(RKEY,JSON.stringify(arr.slice(-500)));
-  } catch(e){}
-}
-function renderStats(){
-  const s=getStats();
-  const nonNegInt = v => {
-    const n=Number(v);
-    return Number.isFinite(n) && n>=0 ? Math.floor(n) : 0;
-  };
-  let h='<table><tr><th>Lineage / chain</th><th>Joins</th><th>Functional</th><th>Rate</th></tr>';
-  Object.keys(LINEAGE).forEach(k=>{
-    const r=s[k] && typeof s[k]==='object' ? s[k] : {cells:0,started:0,chains:{}};
-    const started=nonNegInt(r.started), complete=nonNegInt(r.cells);
-    h+=`<tr><td><b>${escHTML(LINEAGE[k].name)}</b></td><td colspan=2>complete cells: <b>${complete}</b> / cells started: <b>${started}</b></td><td>${started?(100*complete/started).toFixed(1)+'%':'&mdash;'}</td></tr>`;
-    LINEAGE[k].loci.forEach(loc=>{
-      const q=r.chains && typeof r.chains==='object' && r.chains[loc] && typeof r.chains[loc]==='object' ? r.chains[loc] : {n:0,ok:0};
-      const n=nonNegInt(q.n), ok=Math.min(n,nonNegInt(q.ok));
-      h+=`<tr><td>&nbsp;&nbsp;${escHTML(LINEAGE[k].label[loc]||loc)}</td><td>${n}</td><td>${ok}</td><td>${n?(100*ok/n).toFixed(1)+'%':'&mdash;'}</td></tr>`;
-    });
-  });
-  const totals=Object.keys(LINEAGE).reduce((a,k)=>{
-    const r=s[k] && typeof s[k]==='object' ? s[k] : {};
-    return {started:a.started+nonNegInt(r.started),complete:a.complete+nonNegInt(r.cells)};
-  },{started:0,complete:0});
-  h+=`<tr><td><b>All lineages</b></td><td colspan=2>complete cells: <b>${totals.complete}</b> / cells started: <b>${totals.started}</b></td><td>${totals.started?(100*totals.complete/totals.started).toFixed(1)+'%':'&mdash;'}</td></tr>`;
-  const chains=getSavedChains(), recs=getSavedReceptors();
-  h+='</table><div class="hint" style="margin-top:8px">Saved productive chains: <b>'+chains.length+'</b> &nbsp; Complete receptors: <b>'+recs.length+'</b></div>';
-  if(chains.length){ h+='<div class="fasta" style="margin-top:8px"><b>Saved productive chains</b>'; chains.slice(-12).reverse().forEach(c=>{h+=`<div class="hint mono">${escHTML(c.id)} &mdash; ${escHTML(c.locus)}</div>`;}); h+='</div>'; }
-  $('statsBody').innerHTML=h;
-}
-/* ---------- Monte Carlo ---------- */
-
-// ── MC DETAIL RENDERERS ───────────────────────────────────────────
-const mcRunHistory = [];
-let mcDownloadUrl = null;
-
-function renderMCHistory(){
-  const h=$('mcHistory'); if(!h) return;
-  if(!mcRunHistory.length){ h.innerHTML=''; return; }
-  h.innerHTML='<div class="hint" style="margin-top:14px;margin-bottom:6px"><b>Monte Carlo simulation history</b></div>'+
-    mcRunHistory.map((r,idx)=>`<div class="mc-history-item" style="border-top:1px solid var(--border,#aaa);padding:8px 0">
-      <div><b>Run ${idx+1}</b> — ${escHTML(r.lineageName)}, ${Number(r.n).toLocaleString()} cells, seed ${Number(r.seed)}</div>
-      <div class="hint">Complete cells: <b>${r.complete}</b> (${(100*r.complete/r.n).toFixed(1)}%) · First chain: ${r.firstOK}/${r.n} · Second chain: ${r.secondOK}/${r.n}</div>
-      <a class="buttonlike" href="${escAttr(r.url)}" download="${escAttr(r.filename)}">Download FASTA — ${Number(r.complete)} complete receptor pairs</a>
-    </div>`).join('');
-} 
-function mcChain(locus, res, cellNo){
-  if(!res || !res.ok) return null;
-  return {id:`MC-${String(cellNo).padStart(6,'0')}-${locus}`, locus,
-    role:chainRoleForLocus(locus), seq:res.fullSeq || res.seq || '',
-    aa:res.fullAA || res.variableAA || '', V:res.V || '', J:res.J || '',
-    C:res.constant && res.constant.gene || ''};
-}
-function chainRoleForLocus(locus){
-  return locus==='IGH'?'heavy':locus==='IGK'?'kappa':locus==='IGL'?'lambda':
-    locus==='TRB'?'beta':locus==='TRA'?'alpha':locus==='TRD'?'delta':'gamma';
-}
-function simulateCellDetailed(lin, rng, mode, cellNo){
-  const L=LINEAGE[lin], tdt=true;
-  const first=L.loci[0];
-  let firstRes=null, firstChain=null;
-  for(let a=0;a<2 && !(firstRes&&firstRes.ok);a++){
-    const r=simulateLocus(first,rng,mode,tdt);
-    if(r.ok){ firstRes=r; firstChain=mcChain(first,r,cellNo); }
-  }
-  const out={cellNo, firstLocus:first, firstAttempted:true, firstProductive:!!firstRes,
-    secondLocus:null, secondProductive:false, complete:false, failure:null,
-    chain1:firstChain, chain2:null};
-  if(!firstRes){ out.failure='first-chain failure'; return out; }
-  if(lin==='B'){
-    /* Use the same stochastic light-chain strategy as the engine-level
-       Monte Carlo model: initial κ/λ choice, κ editing/allelic switching,
-       and λ/κ fallback probabilities.  The previous detailed-reporting path
-       bypassed this function and therefore always tried κ first. */
-    const light=simulateBLight(rng,mode);
-    if(light && light.ok){
-      out.secondLocus=light.locus;
-      out.secondProductive=true;
-      out.chain2=mcChain(light.locus,light.res,cellNo);
-    }
-  } else {
-    const second=L.loci[1];
-    out.secondLocus=second;
-    for(let a=0;a<2 && !out.secondProductive;a++){
-      const r=simulateLocus(second,rng,mode,tdt);
-      if(r.ok){ out.secondProductive=true; out.chain2=mcChain(second,r,cellNo); }
-    }
-  }
-  out.complete=!!(out.firstProductive && out.secondProductive && out.chain1 && out.chain2);
-  if(!out.complete) out.failure='second-chain failure';
-  return out;
-}
-function buildMCFasta(results, lin){
-  const out=[];
-  results.filter(x=>x.complete).forEach(x=>{
-    const pairId=`MC-${String(x.cellNo).padStart(6,'0')}`;
-    [x.chain1,x.chain2].forEach(c=>{
-      out.push(`>${pairId}|lineage=${lin}|receptor_chain=${c.role}|locus=${c.locus}|V=${c.V||''}|J=${c.J||''}`);
-      out.push(wrap60(c.seq));
-    });
-  });
-  return out.join('\n') + (out.length?'\n':'');
-}
-function runMC() {
-  const requestedLin=$('mcLin').value, lin=LINEAGE[requestedLin] ? requestedLin : 'B';
-  const n=Math.min(200000,Math.max(100,parseInt($('mcN').value,10)||1000));
-  const seed = (window.crypto && crypto.getRandomValues) ? (() => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]; })() : ((Date.now() ^ Math.floor(performance.now()*1000)) >>> 0);
-  const rng=mulberry32(seed), results=[];
-  let firstOK=0, secondOK=0, complete=0, i=0;
-  const btn=$('mcBtn'), progress=$('mcProgress'), bar=$('mcProgressBar'), ptxt=$('mcProgressText'), out=$('mcOut');
-  btn.disabled=true; $('mcLin').disabled=true; $('mcN').disabled=true;
-  progress.style.display='block'; out.innerHTML=''; bar.style.width='0%';
-  ptxt.textContent=`Running 0 / ${n} cells (0.0%)`;
-  const BATCH=10;
-  const step=()=>{
-    try{
-      const end=Math.min(n,i+BATCH);
-      for(;i<end;i++){
-        const cellNo=i+1;
-        const r=simulateCellDetailed(lin,rng,'hard',cellNo); results.push(r);
-        if(r.firstProductive) firstOK++;
-        if(r.secondProductive) secondOK++;
-        if(r.complete) complete++;
-      }
-    }catch(err){
-      progress.style.display='block';
-      bar.style.width=(100*i/n).toFixed(2)+'%';
-      ptxt.textContent=`Simulation stopped at ${i.toLocaleString()} / ${n.toLocaleString()} cells`;
-      out.innerHTML=`<div class="hint"><b>Monte Carlo error:</b> ${escHTML(String(err && err.message ? err.message : err))}</div>`;
-      btn.disabled=false; $('mcLin').disabled=false; $('mcN').disabled=false;
-      console.error(err);
-      return;
-    }
-    const pct=(100*i/n);
-    bar.style.width=pct.toFixed(2)+'%';
-    ptxt.textContent=`Running ${i.toLocaleString()} / ${n.toLocaleString()} cells (${pct.toFixed(1)}%)`;
-    if(i<n){ requestAnimationFrame(step); return; }
-    const firstFail=n-firstOK, secondFail=firstOK-secondOK;
-    const fasta=buildMCFasta(results,lin);
-    mcDownloadUrl=URL.createObjectURL(new Blob([fasta],{type:'text/plain'}));
-    const pairCount=results.filter(x=>x.complete).length;
-    const runRecord={
-      lineage:lin,
-      lineageName:LINEAGE[lin].name,
-      n,
-      seed,
-      firstOK,
-      secondOK,
-      complete:pairCount,
-      url:mcDownloadUrl,
-      filename:`vdj_monte_carlo_run_${mcRunHistory.length+1}_${lin}_pairs.fasta`
-    };
-    mcRunHistory.push(runRecord);
-    while(mcRunHistory.length>20){ const old=mcRunHistory.shift(); if(old && old.url) URL.revokeObjectURL(old.url); }
-    bar.style.width='100%'; ptxt.textContent=`Completed ${n.toLocaleString()} / ${n.toLocaleString()} cells (100.0%)`;
-    out.innerHTML = `<div class="hint" style="margin-bottom:8px"><b>Monte Carlo results</b> — ${LINEAGE[lin].name}, n = ${n.toLocaleString()} cells, random seed ${seed}.</div>`
-      + `<table><tr><th>Outcome</th><th>Cells</th><th>Rate</th></tr>`
-      + `<tr><td>${LINEAGE[lin].loci[0]} productive</td><td>${firstOK}</td><td>${(100*firstOK/n).toFixed(1)}%</td></tr>`
-      + `<tr><td>${LINEAGE[lin].loci[0]} non-productive / both alleles failed</td><td>${firstFail}</td><td>${(100*firstFail/n).toFixed(1)}%</td></tr>`
-      + `<tr><td>Second-chain productive</td><td>${secondOK}</td><td>${(100*secondOK/n).toFixed(1)}%</td></tr>`
-      + `<tr><td>Second-chain failure after productive first chain</td><td>${secondFail}</td><td>${(100*secondFail/n).toFixed(1)}%</td></tr>`
-      + `<tr><td><b>Complete cells / receptor pairs</b></td><td><b>${complete}</b></td><td><b>${(100*complete/n).toFixed(1)}%</b></td></tr></table>`
-      + `<div class="hint" style="margin-top:8px">The FASTA contains both successfully recombined chains for every complete cell. The shared cell identifier links the two sequences into a receptor pair.</div>`
-      + (pairCount ? `<a class="buttonlike" href="${mcDownloadUrl}" download="${runRecord.filename}">Download FASTA of ${pairCount} complete receptor pairs</a>` : `<div class="hint">No complete receptor pairs were produced, so there is no FASTA file to download.</div>`);
-    renderMCHistory();
-    btn.disabled=false; $('mcLin').disabled=false; $('mcN').disabled=false;
-  };
-  requestAnimationFrame(step);
-}
-
-/* ---------- IGL J-C cassette model: GRCh38 reference haplotype ----------
-   The GRCh38 reference IGL locus contains seven J-C cassettes. IMGT shows
-   IGLC1/2/3/7 as functional in this reference haplotype; IGLC4/5/6 are
-   non-functional. Each J is therefore permanently paired with its adjacent C.
-   We keep that pairing as biological data rather than UI logic.
-
-   Reference choice: GRCh38.p14. Current population studies demonstrate
-   substantial IGL haplotype/C3 copy-number diversity and do not establish a
-   single universally most-frequent complete haplotype, so GRCh38 is used as
-   the canonical reference rather than claiming it is the modal haplotype.
-*/
-const IGL_JC_BY_J = Object.fromEntries(IGL_JC_CASSETTES.map(x=>[x.j,x]));
-const IGL_JC_BY_C = Object.fromEntries(IGL_JC_CASSETTES.map(x=>[x.c,x]));
-
-/* Reference-haplotype mature C-domain coding sequences. For the server-bound
-   engine, keep these separate from genomic C-REGION records and splice metadata.
-   These strings are the coding sequence that belongs in the exported mature
-   receptor after J/C RNA splicing. */
-const IGL_C_MODELS = {
-  // These are mature coding sequences including the splice-derived first Gly codon.
-  // For the genomic C-REGION model, the first 3 nt (GGT) are represented as the
-  // J-derived G + genomic C-region GT at the splice junction.
-
-  IGLC1:{id:'IGLC1*02',gene:'IGLC1',accession:'X51755',seq:'GGTCAGCCCAAGGCCAACCCCACTGTCACTCTGTTCCCGCCCTCCTCTGAGGAGCTCCAAGCCAACAAGGCCACACTAGTGTGTCTGATCAGTGACTTCTACCCGGGAGCTGTGACAGTGGCCTGGAAGGCAGATGGCAGCCCCGTCAAGGCGGGAGTGGAGACCACCAAACCCTCCAAACAGAGCAACAACAAGTACGCGGCCAGCAGCTACCTGAGCCTGACGCCCGAGCAGTGGAAGTCCCACAGAAGCTACAGCTGCCAGGTCACGCATGAAGGGAGCACCGTGGAGAAGACAGTGGCCCCTACAGAATGTTCATAG',functional:true},
-  IGLC2:{id:'IGLC2*01',gene:'IGLC2',accession:'J00253',seq:'GGTCAGCCCAAGGCTGCCCCCTCGGTCACTCTGTTCCCGCCCTCCTCTGAGGAGCTTCAAGCCAACAAGGCCACACTGGTGTGTCTCATAAGTGACTTCTACCCGGGAGCCGTGACAGTGGCTTGGAAAGCAGATAGCAGCCCCGTCAAGGCGGGAGTGGAGACCACCACACCCTCCAAACAAAGCAACAACAAGTACGCGGCCAGCAGCTATCTGAGCCTGACGCCTGAGCAGTGGAAGTCCCACAGAAGCTACAGCTGCCAGGTCACGCATGAAGGGAGCACCGTGGAGAAGACAGTGGCCCCTACAGAATGTTCATAG',functional:true},
-  IGLC3:{id:'IGLC3*03',gene:'IGLC3',accession:'X06876',seq:'GGTCAGCCCAAGGCTGCCCCCTCGGTCACTCTGTTCCCACCCTCCTCTGAGGAGCTTCAAGCCAACAAGGCCACACTGGTGTGTCTCATAAGTGACTTCTACCCGGGAGCCGTGACAGTGGCCTGGAAGGCAGATAGCAGCCCCGTCAAGGCGGGAGTGGAGACCACCACACCCTCCAAACAAAGCAACAACAAGTACGCGGCCAGCAGCTACCTGAGCCTGACGCCTGAGCAGTGGAAGTCCCACAAAAGCTACAGCTGCCAGGTCACGCATGAAGGGAGCACCGTGGAGAAGACAGTGGCCCCTACAGAATGTTCA',functional:true},
-  IGLC4:{id:'IGLC4*01',gene:'IGLC4',accession:'J03009',seq:null,functional:false},
-  IGLC5:{id:'IGLC5*01',gene:'IGLC5',accession:'J03010',seq:null,functional:false},
-  IGLC6:{id:'IGLC6*01',gene:'IGLC6',accession:'J03011',seq:null,functional:false},
-  IGLC7:{id:'IGLC7*01',gene:'IGLC7',accession:'X51755',seq:'GGTCAGCCCAAGGCTGCCCCATCGGTCACTCTGTTCCCACCCTCCTCTGAGGAGCTTCAAGCCAACAAGGCCACACTGGTGTGTCTCGTAAGTGACTTCAACCCGGGAGCCGTGACAGTGGCCTGGAAGGCAGATGGCAGCCCCGTCAAGGTGGGAGTGGAGACCACCAAACCCTCCAAACAAAGCAACAACAAGTATGCGGCCAGCAGCTACCTGAGCCTGACGCCCGAGCAGTGGAAGTCCCACAGAAGCTACAGCTGCCGGGTCACGCATGAAGGGAGCACCGTGGAGAAGACAGTGGCCCCTGCAGAATGCTCT',functional:true}
-};
-
-function annotateIGLLocusMetadata(){
-  const by=new Map(IGL_JC_CASSETTES.map(x=>[x.j,x]));
-  (DATA.IGLJ||[]).forEach(r=>{ const p=by.get(r.id); if(p){r.genomicOrder=p.genomicOrder;r.genomicOrientation=p.orientation;r.iglC=p.c;} });
-  (DATA.IGLV||[]).forEach((r,i)=>{ if(r.genomicOrder==null) r.genomicOrder=i+1; if(r.genomicOrientation==null) r.genomicOrientation='direct'; });
-}
-
-/* Lambda secondary-rearrangement state mirrors the existing kappa state model,
-   but uses the actual ordered IGL J-C cassettes. Only downstream J-C cassettes
-   remain available after a completed rearrangement. */
-function lambdaStateForV(id){ return S&&S.lambdaGenome ? S.lambdaGenome.v.find(x=>x.id===id) : null; }
-function lambdaEditAvailable(){ return editWouldLeaveChoices('IGL'); }
-
-/* Lambda constant selection is derived from the selected J-C cassette.
-   IMGT displays the splice-derived first codon as part of the C-domain, but the
-   genomic C-REGION starts with the two C nucleotides that pair with the terminal
-   J donor G.  We therefore store the mature C-domain sequence separately and
-   expose a genomic C model to the shared splice engine. */
-function iglConstantForJ(jSeg){
-  const pair=iglCassetteForJ(jSeg); if(!pair) return null;
-  const mature=IGL_C_MODELS[pair.c];
-  if(!mature || !mature.seq) return null;
-  const genomicSeq=mature.seq.slice(3); // remove mature splice codon GGT
-  return Object.assign({}, mature, {
-    genomicSeq,
-    jDonorBases:1,
-    cSpliceBases:'GT',
-    cSequenceTrim5:0,
-    expectedJDonor:'G',
-    matureSeq:mature.seq
-  });
-}
-function iglSelectedConstant(jSeg){
-  const c=iglConstantForJ(jSeg); return c ? {gene:c.gene,allele:c.id,accession:c.accession} : null;
-}
-
-/* Rebind the locus-specific constant model so the normal shared splice engine
-   is used by both the interactive game and Monte Carlo. */
-function constantModel(locus,jSeg){
-  if(locus==='IGL'){
-    const c=iglConstantForJ(jSeg); if(!c || !c.genomicSeq) return null;
-    return Object.assign({}, c, {seq:c.genomicSeq});
-  }
-  return _constantModel(locus,jSeg);
-}
-
-/* ---------- λ constant-domain display during recombination ---------- */
 // ── Synapse Workshop integration ──────────────────────────────────────────────
 function updateSynapseWorkshop() {
   const sp = $('synapsePanel');
