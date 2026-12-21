@@ -77,8 +77,7 @@ export function tdtCutX(ntArr, side, cut){
   return m.bx(idx) + m.cw/2;
 }
 
-export function hairpinSVG(ntArr, side, chosen, cbName){
-  const locked = !!(typeof S !== 'undefined' && S && S.muUsed);
+export function hairpinSVG(ntArr, side, chosen, end, locked=false){
   // Guided UI: show true cut boundaries between bases, limited to +/-4 nt.
   // The apex itself is represented by the curved hairpin, rather than by an
   // additional vertical cut line beside it. Monte Carlo does not use this UI.
@@ -98,7 +97,7 @@ export function hairpinSVG(ntArr, side, chosen, cbName){
   // The hairpin itself is the 0-nt opening target.
   const hpSelected = chosen === 0 ? ' selected' : '';
   s += `<path class="hairpinPath${hpSelected}" d="M ${apexX} 26 q ${side==='right'?18:-18} 22 0 44" fill="none" stroke-linecap="round" stroke-width="2"/>`;
-  s += `<path class="hairpinHit${hpSelected}" d="M ${apexX} 26 q ${side==='right'?18:-18} 22 0 44" fill="none" stroke="transparent" stroke-width="14" stroke-linecap="round" ${locked?'':'onclick="'+cbName+'(0)"'} tabindex="${locked?'-1':'0'}" role="button" aria-disabled="${locked?'true':'false'}" aria-label="Open hairpin at apex (0 nucleotides)"/>`;
+  s += `<path class="hairpinHit${hpSelected}" d="M ${apexX} 26 q ${side==='right'?18:-18} 22 0 44" fill="none" stroke="transparent" stroke-width="14" stroke-linecap="round" ${locked?'':'data-action="cut-hairpin" data-end="'+end+'" data-cut="0"'} tabindex="${locked?'-1':'0'}" role="button" aria-disabled="${locked?'true':'false'}" aria-label="Open hairpin at apex (0 nucleotides)"/>`;
 
   // Cut markers: actual vertical lines located BETWEEN bases.  Positive and
   // negative openings are represented on opposite strands.  Only +/-4 are
@@ -115,7 +114,7 @@ export function hairpinSVG(ntArr, side, chosen, cbName){
     const onTop = c > 0 ? false : true;
     const y = onTop ? 16 : 52;
     const on = chosen === c ? ' on' : '';
-    s += `<g class="cut${on}${locked?' disabled':''}" ${locked?'':'onclick="'+cbName+'('+c+')"'} tabindex="${locked?'-1':'0'}" role="button" aria-disabled="${locked?'true':'false'}" aria-label="Open hairpin ${c>0?'+':''}${c} nucleotides from apex"><rect x="${x-6}" y="${y-8}" width="12" height="20"/>`+
+    s += `<g class="cut${on}${locked?' disabled':''}" ${locked?'':'data-action="cut-hairpin" data-end="'+end+'" data-cut="'+c+'"'} tabindex="${locked?'-1':'0'}" role="button" aria-disabled="${locked?'true':'false'}" aria-label="Open hairpin ${c>0?'+':''}${c} nucleotides from apex"><rect x="${x-6}" y="${y-8}" width="12" height="20"/>`+
          `<line x1="${x}" y1="${y-6}" x2="${x}" y2="${y+14}"/></g>`;
   }
   s += `</svg>`;

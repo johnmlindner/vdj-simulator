@@ -14,7 +14,7 @@ import { openHairpin, addN, tdtAllowed, free3OHAvailable, constantModel as _cons
          junctionTerminalIndex, isWatsonPaired,
          buildSplicedCodingSequence, assess,
          endIsBlunt, ligate, ligateMC, MAX_HAIRPIN_OFFSET } from '../biology/engine.js';
-import { MC_PARAMS, simulateCell, mulberry32,
+import { simulateLocus, simulateBLight, mulberry32,
          initKappaGenome, initLambdaGenome,
          kappaAvailableVIds, kappaAvailableJIds, kappaAvailableJIdsForGenome,
          lambdaAvailableVIds, lambdaAvailableJIds, lambdaAvailableJIdsForGenome,
@@ -38,6 +38,53 @@ function updateModeDesc() {
   if (sel && $('modeDesc')) $('modeDesc').innerHTML = MODE_DESC[sel.value] || '';
 }
 
+function log(message, type='sys'){
+  const entry = document.createElement('div');
+  entry.className = `i-${type}`;
+  entry.textContent = String(message);
+  const panel = $('log');
+  panel.append(entry);
+  panel.scrollTop = panel.scrollHeight;
+}
+
+function dispatchUIAction(event){
+  const control = event.target.closest('[data-action]');
+  if(!control || control.disabled) return;
+
+  const {action, key, base, end, cut, slot, group, index, id, locus} = control.dataset;
+  switch(action){
+    case 'add-tdt': window.addTdTBase(key, base); break;
+    case 'ligate': window.doLigate(); break;
+    case 'fill-coding': window.fillCoding(key); break;
+    case 'fill-template': window.fillTemplate(key); break;
+    case 'chew-coding': window.chewCoding(key); break;
+    case 'chew-template': window.chewTemplate(key); break;
+    case 'fill-partner': window.fillPartner(); break;
+    case 'pick-segment': window.pickSeg(slot, group, Number(index)); break;
+    case 'copy-sequence': window.copySequence(id); break;
+    case 'start-again': window.startAgain(); break;
+    case 'choose-light': window.chooseLight(locus); break;
+    case 'save-bcr': window.saveBCR(); break;
+    case 'next-locus': window.nextLocus(); break;
+    case 'edit-locus': window.editLocus(); break;
+    case 'other-allele': window.otherAllele(); break;
+    case 'died': window.died(); break;
+    case 'cut-hairpin':
+      if(control.getAttribute('aria-disabled') !== 'true'){
+        (end === 'L' ? window.cutL : window.cutR)(Number(cut));
+      }
+      break;
+  }
+}
+
+function dispatchUIKeydown(event){
+  if(event.key !== 'Enter' && event.key !== ' ') return;
+  const control = event.target.closest('[data-action][role="button"]');
+  if(!control) return;
+  event.preventDefault();
+  control.click();
+}
+
 // ── App init ──────────────────────────────────────────────────────────────────
 
 function exportFASTA(){
@@ -57,9 +104,13 @@ function exportFASTA(){
 
 export function initApp() {
   loadGermlineData();
-  const dse = $('dataSrc'); if (dse) dse.textContent = DATA_SRC;
+  annotateIGLLocusMetadata();
+  const dse = $('dataSrc');
+  if (dse) dse.innerHTML = `Germline and reference sequences: <b>${escHTML(DATA_SRC)}</b>. Human immunoglobulin and T-cell receptor reference annotations are maintained separately from the rearrangement engine.`;
   updateModeDesc();
   $('modeSel').addEventListener('change', updateModeDesc);
+  document.addEventListener('click', dispatchUIAction);
+  document.addEventListener('keydown', dispatchUIKeydown);
   $('startBtn').addEventListener('click', () => {
     const mode = $('modeSel').value;
     if (mode === 'basic') { newCell('basic', 'B'); }
@@ -70,7 +121,12 @@ export function initApp() {
     if (btn) newCell($('modeSel').value, btn.dataset.lin);
   });
   $('restartBtn').addEventListener('click', restartToSetup);
-  $('resetStats').addEventListener('click', () => { storageRemove('vdj_stats_v24'); renderStats(); });
+  $('resetStats').addEventListener('click', () => {
+    storageRemove(SKEY);
+    storageRemove(XKEY);
+    storageRemove(RKEY);
+    renderStats();
+  });
   $('exportBtn').addEventListener('click', exportFASTA);
   $('mcBtn').addEventListener('click', runMC);
   renderStats();
@@ -133,7 +189,7 @@ function stageName(){
 }
 
 function renderAll(){
-  $('versionPill').textContent = 'v3.0.1';
+  $('versionPill').textContent = 'v3.1.0';
   $('modePill').textContent = S ? `mode: ${S.mode}` : '';
   renderCellState();
   renderStage();
@@ -232,9 +288,9 @@ function renderStage(){
   if(S.mode==='basic' || S.mode==='easy'){
     html += `<div class="hairpinGrid">`;
     html += `<div class="hairpinCell"><div class="hint">Left coding end &mdash; click directly on the hairpin to choose an Artemis opening (maximum &plusmn;4 nt)</div>`
-      + hairpinSVG(leftNT,'right',Le?Le.cut:null,'cutL') + `</div>`;
+      + hairpinSVG(leftNT,'right',Le?Le.cut:null,'L',S.muUsed) + `</div>`;
     html += `<div class="hairpinCell"><div class="hint">Right coding end &mdash; click directly on the hairpin to choose an Artemis opening (maximum &plusmn;4 nt)</div>`
-      + hairpinSVG(rightNT,'left',Re?Re.cut:null,'cutR') + `</div></div>`;
+      + hairpinSVG(rightNT,'left',Re?Re.cut:null,'R',S.muUsed) + `</div></div>`;
     if(Le&&Re){
       const leftHP=hairpinMetrics(leftNT,'right'),rightHP=hairpinMetrics(rightNT,'left');
       const leftCutX=tdtCutX(leftNT,'right',Le.cut),rightCutX=tdtCutX(rightNT,'left',Re.cut);
@@ -242,18 +298,18 @@ function renderStage(){
       const basicTdTButtons = (key,e) => {
         if(!free3OHAvailable(e)) return `<span class="hint bad">free 3'- OH unavailable</span>`;
         return `<span class="tdtBaseGroup" role="group" aria-label="Add N nucleotide at ${key==='L'?'left':'right'} coding end">`+
-          ['A','G','C','T'].map(base => `<button type="button" class="tdtBase" onclick="addTdTBase('${key}','${base}')" aria-label="Add ${base} N nucleotide with TdT">${base}</button>`).join('')+
+          ['A','G','C','T'].map(base => `<button type="button" class="tdtBase" data-action="add-tdt" data-key="${key}" data-base="${base}" aria-label="Add ${base} N nucleotide with TdT">${base}</button>`).join('')+
           `</span>`;
       };
       html += `<div class="tdtCell"><div class="tdtTrack" style="width:${leftHP.w}px"><div class="tdtEntry" style="left:${leftCutX}px"><span>Add N with TdT</span>${basicTdTButtons('L',Le)}</div></div></div>`;
       html += `<div class="tdtCell"><div class="tdtTrack" style="width:${rightHP.w}px"><div class="tdtEntry" style="left:${rightCutX}px"><span>Add N with TdT</span>${basicTdTButtons('R',Re)}</div></div></div></div><div class="hint">Click A, G, C, or T to add one nontemplated nucleotide at a time. Buttons are disabled when the coding end has no accessible 3'-OH.</div>`;
-      html += `<div class="row" style="margin-top:10px"><button type="button" class="primary" onclick="doLigate()">Fill in &amp; ligate</button></div>`;
+      html += `<div class="row" style="margin-top:10px"><button type="button" class="primary" data-action="ligate">Fill in &amp; ligate</button></div>`;
     }
   } else {
     html += `<div class="hint"><b>Open hairpin with Artemis</b> &mdash; click a hairpin or a cleavage boundary between bases. In Hard mode, 3′ overhangs can also be resolved by partner/end-bridging synthesis; chewing is only one possible NHEJ pathway.</div>`;
     html += `<div class="hairpinGrid">`;
-    html += `<div class="hairpinCell"><div class="hint">Left coding end</div>${hairpinSVG(leftNT,'right',Le?Le.cut:null,'cutL')}</div>`;
-    html += `<div class="hairpinCell"><div class="hint">Right coding end</div>${hairpinSVG(rightNT,'left',Re?Re.cut:null,'cutR')}</div></div>`;
+    html += `<div class="hairpinCell"><div class="hint">Left coding end</div>${hairpinSVG(leftNT,'right',Le?Le.cut:null,'L',S.muUsed)}</div>`;
+    html += `<div class="hairpinCell"><div class="hint">Right coding end</div>${hairpinSVG(rightNT,'left',Re?Re.cut:null,'R',S.muUsed)}</div></div>`;
 
     function actionPanel(key,e,label){
       if(!e) return `<div class="endActions"><h4>${label}</h4><div class="actionStatus">Open the hairpin with Artemis first.</div></div>`;
@@ -261,7 +317,7 @@ function renderStage(){
       const ntArr=key==='L'?leftNT:rightNT, hpSide=key==='L'?'right':'left';
       const hp=hairpinMetrics(ntArr,hpSide), cutX=tdtCutX(ntArr,hpSide,e.cut);
       const tdtButtons = ['A','G','C','T'].map(base =>
-        `<button type="button" class="tdtBase" onclick="addTdTBase('${key}','${base}')" ${st.tdt && !S.muUsed?'':'disabled'} aria-label="Add ${base} N nucleotide with TdT">${base}</button>`
+        `<button type="button" class="tdtBase" data-action="add-tdt" data-key="${key}" data-base="${base}" ${st.tdt && !S.muUsed?'':'disabled'} aria-label="Add ${base} N nucleotide with TdT">${base}</button>`
       ).join('');
       const tdtContent = `<div class="tdtAction"><span>Add N- (nontemplated) nucleotides with TdT</span>${tdtButtons}${S.muUsed?`<span class="hint bad">end processing complete</span>`:(st.tdt?"":`<span class="hint bad">free 3&#39;- OH unavailable</span>`)}</div>`;
       const fillC=canFillCoding(e), fillT=canFillTemplate(e);
@@ -276,18 +332,18 @@ function renderStage(){
       const locked=S.muUsed;
       const dis=x=>locked?'disabled':(x?'':'disabled');
       return `<div class="endActions"><h4>${label}</h4><div class="actionRow tdtAction">${tdtContent}</div><div class="actionRow" style="margin-top:7px">`+
-        `<button onclick="fillCoding('${key}')" ${dis(fillC)}>Fill in coding strand</button>`+
-        `<button onclick="fillTemplate('${key}')" ${dis(fillT)}>Fill in template strand</button>`+
-        `<button onclick="chewCoding('${key}')" ${dis(canChewC)}>Exonuclease activity (chew back) coding strand</button>`+
-        `<button onclick="chewTemplate('${key}')" ${dis(canChewT)}>Exonuclease activity (chew back) template strand</button>`+
-        `</div><div class="actionRow" style="margin-top:10px">${partnerFill ? `<button class="primary" onclick="fillPartner()">Pol μ-like end-bridging fill — complete junction</button>` : (locked ? `<button disabled>Pol μ-like end-bridging completed</button>` : `<button disabled>Pol μ-like end-bridging unavailable</button>`)}</div><div class="actionStatus">${locked ? 'End processing is complete. The double-stranded junction is ready for ligation.' : (Array.isArray(status)?status.join(' '):status)}</div></div>`;
+        `<button data-action="fill-coding" data-key="${key}" ${dis(fillC)}>Fill in coding strand</button>`+
+        `<button data-action="fill-template" data-key="${key}" ${dis(fillT)}>Fill in template strand</button>`+
+        `<button data-action="chew-coding" data-key="${key}" ${dis(canChewC)}>Exonuclease activity (chew back) coding strand</button>`+
+        `<button data-action="chew-template" data-key="${key}" ${dis(canChewT)}>Exonuclease activity (chew back) template strand</button>`+
+        `</div><div class="actionRow" style="margin-top:10px">${partnerFill ? `<button class="primary" data-action="fill-partner">Pol μ-like end-bridging fill — complete junction</button>` : (locked ? `<button disabled>Pol μ-like end-bridging completed</button>` : `<button disabled>Pol μ-like end-bridging unavailable</button>`)}</div><div class="actionStatus">${locked ? 'End processing is complete. The double-stranded junction is ready for ligation.' : (Array.isArray(status)?status.join(' '):status)}</div></div>`;
     }
     html += `<div class="hairpinGrid" style="margin-top:10px">`;
     html += `<div class="hairpinCell">${actionPanel('L',Le,'Left coding end')}</div>`;
     html += `<div class="hairpinCell">${actionPanel('R',Re,'Right coding end')}</div></div>`;
     if(Le&&Re){
       const ligOK=canLigateHard(Le,Re);
-      html += `<div class="row" style="margin-top:10px"><button type="button" class="primary" onclick="doLigate()" ${ligOK?'':'disabled'}>Ligate with XRCC4-DNA Ligase IV</button></div>`;
+      html += `<div class="row" style="margin-top:10px"><button type="button" class="primary" data-action="ligate" ${ligOK?'':'disabled'}>Ligate with XRCC4-DNA Ligase IV</button></div>`;
       if(!ligOK) html += `<div class="hint">Ligation is available only when both coding ends are blunt or carry complementary overhangs. Resolve the end geometry first.</div>`; else html += `<div class="hint ok">Both coding ends are compatible substrates for Ligase IV.</div>`;
     } else if(Le&&Re){
       html += `<div class="hint">Hard mode models NHEJ end bridging: Pol μ-like synthesis extends an available 3′-OH 5′→3′ while interacting with the opposing end. Compatible overhangs can then be ligated without forcing exonuclease chewing.</div>`;
@@ -311,11 +367,15 @@ function pickerHTML(slot, group, title){
   arr.forEach((r, i) => {
     const ps = (r.func || 'F') === 'P' ? ' pseudo' : '';
     const selected = S.sel[slot] && !S.sel[slot].fixed && S.sel[slot].id === r.id;
-    h += `<div class="seg${ps}${selected ? ' sel' : ''}" onclick="pickSeg('${slot}','${group}',${i})">`
+    h += `<div class="seg${ps}${selected ? ' sel' : ''}" data-action="pick-segment" data-slot="${slot}" data-group="${group}" data-index="${i}">`
        + `<span class="nm">${escHTML(segLabel(r, i))}</span>`
        + `<span class="fn">${r.func || 'F'}</span></div>`;
   });
   return h + `</div>`;
+}
+
+function segLabel(segment, index){
+  return segment.id || segment.allele || `segment ${index + 1}`;
 }
 
 window.pickSeg = function(slot, group, i){
@@ -589,7 +649,7 @@ function showResult(res){
   if(res.ok && res.fullSeq){
     h += `<div class="fasta" style="margin-top:10px"><b>Copyable chain coding sequence</b><div class="hint">Actual rearranged variable + constant-region nucleotide sequence used by the engine. Wrapped at 60 nt.</div>`+
       `<textarea id="copySeq" readonly>${escHTML(wrap60(res.fullSeq))}</textarea>`+
-      `<div class="row" style="margin-top:6px"><button onclick="copySequence('copySeq')">Copy sequence</button></div></div>`;
+      `<div class="row" style="margin-top:6px"><button data-action="copy-sequence" data-id="copySeq">Copy sequence</button></div></div>`;
   }
   const p=curPlan(), L=LINEAGE[S.lin];
   if(res.ok){
@@ -598,30 +658,30 @@ function showResult(res){
        a teaching restart workflow, not the allele-tracking pathway used by
        Easy/Hard. */
     if(S.mode === 'basic') {
-      h += `<div class="row"><button class="primary" onclick="startAgain()">Restart Basic mode</button></div>`;
+      h += `<div class="row"><button class="primary" data-action="start-again">Restart Basic mode</button></div>`;
     } else if(S.chains.heavy && S.chains.light){
       const pairName = S.lin==='B' ? 'B-cell receptor' : (S.lin==='ab' ? 'αβ T-cell receptor' : 'γδ T-cell receptor');
       h += `<div class="big ok" style="margin-top:14px;font-size:20px">🎉 You made a complete ${pairName}!</div>`+
            `<div class="hint">Paired chains ${escHTML(S.chains.heavy.id)} + ${escHTML(S.chains.light.id)} define lymphocyte ${escHTML(S.cellId)}.</div>`+
-           `<div class="row"><button class="primary" onclick="startAgain()">Make another cell</button></div>`;
+           `<div class="row"><button class="primary" data-action="start-again">Make another cell</button></div>`;
     } else if(S.lin === 'B' && curLocus() === 'IGH'){
       const k=activeLightChoices('IGK'), l=activeLightChoices('IGL');
       h += `<div class="big ok" style="margin-top:14px;font-size:20px">Heavy chain complete!</div>`+
            `<div class="hint">Choose an active light-chain locus. Only alleles that still have usable V/J-C recombination sites are offered.</div>`+
-           `<div class="row">${k.length?`<button class="primary" onclick="chooseLight('IGK')">Try Igκ</button>`:''}${l.length?`<button class="primary" onclick="chooseLight('IGL')">Try Igλ</button>`:''}</div>`;
+           `<div class="row">${k.length?`<button class="primary" data-action="choose-light" data-locus="IGK">Try Igκ</button>`:''}${l.length?`<button class="primary" data-action="choose-light" data-locus="IGL">Try Igλ</button>`:''}</div>`;
     } else if(S.lin === 'B' && (curLocus() === 'IGK' || curLocus() === 'IGL')){
       const locus=curLocus(), other=locus==='IGK'?'IGL':'IGK';
       const otherChoices=activeLightChoices(other);
       h += `<div class="big ok" style="margin-top:14px;font-size:20px">Light chain complete!</div>`+
            `<div class="hint">Productive ${locus==='IGK'?'κ':'λ'} chain generated. The B-cell receptor is now complete.</div>`+
-           `<div class="row"><button class="primary" onclick="saveBCR()">Save complete BCR</button><button onclick="startAgain()">New cell</button></div>`;
+           `<div class="row"><button class="primary" data-action="save-bcr">Save complete BCR</button><button data-action="start-again">New cell</button></div>`;
     } else {
       const next=(S.mode==='basic')?null:L.loci[S.locusIdx+1];
-      h += next ? `<div class="row"><button class="primary" onclick="nextLocus()">Proceed to ${escHTML(L.label[next])}</button></div>` : `<div class="row"><button class="primary" onclick="startAgain()">New cell</button></div>`;
+      h += next ? `<div class="row"><button class="primary" data-action="next-locus">Proceed to ${escHTML(L.label[next])}</button></div>` : `<div class="row"><button class="primary" data-action="start-again">New cell</button></div>`;
     }
   } else {
     if(S.mode === 'basic') {
-      h += `<div class="row"><button class="primary" onclick="startAgain()">Restart Basic mode</button></div>`;
+      h += `<div class="row"><button class="primary" data-action="start-again">Restart Basic mode</button></div>`;
     } else if(S.lin === 'B' && (curLocus()==='IGK'||curLocus()==='IGL')) {
       const locus=curLocus(), other=locus==='IGK'?'IGL':'IGK';
       const st=lightAlleleState(locus), currentActive=lightStateHasSites(locus,S.alleleIdx);
@@ -630,10 +690,10 @@ function showResult(res){
       const otherLocus=activeLightChoices(other);
       h += `<div class="hint"><b>Recombination failed.</b> Follow the remaining active options; exhausted alleles/loci are not offered again.</div>`;
       h += `<div class="row next-actions" style="gap:8px;flex-wrap:wrap;align-items:center">`;
-      if(editAvail) h += `<button onclick="editLocus()">Receptor editing: use remaining RSSs</button>`;
-      if(otherAlleles.length) h += `<button onclick="otherAllele()">Try ${locus==='IGK'?'the other κ allele':'the other λ allele'}</button>`;
-      if(otherLocus.length) h += `<button onclick="chooseLight('${other}')">Try Ig${other==='IGK'?'κ':'λ'}</button>`;
-      if(!editAvail && !otherAlleles.length && !otherLocus.length) h += `<button class="danger" onclick="died()">Kill cell — no active rearrangements remain</button>`;
+      if(editAvail) h += `<button data-action="edit-locus">Receptor editing: use remaining RSSs</button>`;
+      if(otherAlleles.length) h += `<button data-action="other-allele">Try ${locus==='IGK'?'the other κ allele':'the other λ allele'}</button>`;
+      if(otherLocus.length) h += `<button data-action="choose-light" data-locus="${other}">Try Ig${other==='IGK'?'κ':'λ'}</button>`;
+      if(!editAvail && !otherAlleles.length && !otherLocus.length) h += `<button class="danger" data-action="died">Kill cell — no active rearrangements remain</button>`;
       h += `</div>`;
       if(locus==='IGK'&&S.kappaGenome) h += `<div class="hint" style="margin-top:8px">${escHTML(kappaGenomeSummary())}</div>`;
       if(locus==='IGL'&&S.lambdaGenome) h += `<div class="hint" style="margin-top:8px">${escHTML(lambdaGenomeSummary())}</div>`;
@@ -642,9 +702,9 @@ function showResult(res){
       const nl = L.loci[S.locusIdx+1];
       const nextAvail = S.alleleIdx>=1 && nl && S.locusIdx>0 && S.lin!=='B';
       h += `<div class="row next-actions" style="gap:8px;flex-wrap:wrap;align-items:center">`;
-      if(otherAvail) h += `<button onclick="otherAllele()">Try the other allele</button>`;
-      if(nextAvail) h += `<button onclick="nextLocus()">Switch to ${escHTML(L.label[nl])}</button>`;
-      if(!otherAvail && !nextAvail) h += `<button class="danger" onclick="died()">Kill cell — no active rearrangements remain</button>`;
+      if(otherAvail) h += `<button data-action="other-allele">Try the other allele</button>`;
+      if(nextAvail) h += `<button data-action="next-locus">Switch to ${escHTML(L.label[nl])}</button>`;
+      if(!otherAvail && !nextAvail) h += `<button class="danger" data-action="died">Kill cell — no active rearrangements remain</button>`;
       h += `</div>`;
     }
   }
@@ -715,7 +775,7 @@ window.saveBCR = function(){
   }catch(e){ log('Could not save the BCR locally.','bad'); }
 };
 window.nextLocus = function(){ S.locusIdx++; S.alleleIdx = 0; S.editCount = 0; S.editHistory=[]; syncCurrentLightGenome(); resetJoin(); scrollTopSoon(); };
-window.died = function(){ S.done = true; log('Rearrangement ended without a productive receptor.', 'bad'); $('resultPanel').innerHTML = `<div class="big bad">Rearrangement unsuccessful</div><div class="row"><button class="primary" onclick="startAgain()">New cell</button></div>`; scrollTopSoon(); };
+window.died = function(){ S.done = true; log('Rearrangement ended without a productive receptor.', 'bad'); $('resultPanel').innerHTML = `<div class="big bad">Rearrangement unsuccessful</div><div class="row"><button class="primary" data-action="start-again">New cell</button></div>`; scrollTopSoon(); };
 window.restartToSetup = function(){ S=null; $('modePill').textContent=''; $('setupPanel').style.display='block'; $('lineagePanel').style.display='none'; $('stagePanel').style.display='none'; $('molPanel').style.display='none'; $('resultPanel').style.display='none'; $('cellState').textContent='No active simulation.'; $('alleleList').innerHTML=''; scrollTopSoon(); };
 window.startAgain = function(){ $('resultPanel').style.display='none'; newCell(S.mode, S.lin); };
 
@@ -790,21 +850,12 @@ function renderStats(){
   if(chains.length){ h+='<div class="fasta" style="margin-top:8px"><b>Saved productive chains</b>'; chains.slice(-12).reverse().forEach(c=>{h+=`<div class="hint mono">${escHTML(c.id)} &mdash; ${escHTML(c.locus)}</div>`;}); h+='</div>'; }
   $('statsBody').innerHTML=h;
 }
-$('resetStats').onclick=()=>{ storageRemove(SKEY); storageRemove(XKEY); storageRemove(RKEY); renderStats(); };
-$('exportBtn').onclick=()=>{
-  const chains=getSavedChains(), recs=getSavedReceptors(), byId=Object.fromEntries(chains.map(c=>[c.id,c]));
-  const out=[];
-  chains.forEach(c=>{ out.push(`>${c.id}|cell=${c.cellId}|lineage=${c.lineage}|locus=${c.locus}|role=${c.role}|V=${c.V||''}|J=${c.J||''}`); out.push(wrap60(c.seq)); });
-  recs.forEach(r=>{
-    const a=byId[r.heavyId], b=byId[r.lightId];
-    if(a) { out.push(`>${r.id}|lineage=${r.lineage}|receptor_chain=${a.id}|role=${a.role}`); out.push(wrap60(a.seq)); }
-    if(b) { out.push(`>${r.id}|lineage=${r.lineage}|receptor_chain=${b.id}|role=${b.role}`); out.push(wrap60(b.seq)); }
-  });
-  const blob=new Blob([out.join('\n')+'\n'],{type:'text/plain'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='vdj_recombined_chains.fasta'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
-};
 /* ---------- Monte Carlo ---------- */
 
 // ── MC DETAIL RENDERERS ───────────────────────────────────────────
+const mcRunHistory = [];
+let mcDownloadUrl = null;
+
 function renderMCHistory(){
   const h=$('mcHistory'); if(!h) return;
   if(!mcRunHistory.length){ h.innerHTML=''; return; }
@@ -872,7 +923,7 @@ function buildMCFasta(results, lin){
   });
   return out.join('\n') + (out.length?'\n':'');
 }
-$('mcBtn').onclick = () => {
+function runMC() {
   const requestedLin=$('mcLin').value, lin=LINEAGE[requestedLin] ? requestedLin : 'B';
   const n=Math.min(200000,Math.max(100,parseInt($('mcN').value,10)||1000));
   const seed = (window.crypto && crypto.getRandomValues) ? (() => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]; })() : ((Date.now() ^ Math.floor(performance.now()*1000)) >>> 0);
@@ -937,25 +988,7 @@ $('mcBtn').onclick = () => {
     btn.disabled=false; $('mcLin').disabled=false; $('mcN').disabled=false;
   };
   requestAnimationFrame(step);
-};
-
-/* ---------- boot ---------- */
-loadGermlineData();
-$('dataSrc').innerHTML = `Germline and reference sequences: <b>${escHTML(DATA_SRC)}</b>. Human immunoglobulin and T-cell receptor reference annotations are maintained separately from the rearrangement engine.`;
-$('modeSel').onchange = e => { $('modeDesc').textContent = MODE_DESC[e.target.value]; };
-$('modeDesc').textContent = MODE_DESC.basic;
-$('startBtn').onclick = () => {
-  const m = $('modeSel').value;
-  $('setupPanel').style.display = 'none';
-  if(m === 'basic'){ $('lineagePanel').style.display = 'none'; newCell(m, 'B'); }
-  else $('lineagePanel').style.display = 'block';
-  S = S || null;
-  window._mode = m;
-};
-document.querySelectorAll('[data-lin]').forEach(b => {
-  b.onclick = () => { $('lineagePanel').style.display = 'none'; newCell(window._mode || 'hard', b.dataset.lin); };
-});
-renderStats();
+}
 
 /* ---------- IGL J-C cassette model: GRCh38 reference haplotype ----------
    The GRCh38 reference IGL locus contains seven J-C cassettes. IMGT shows
@@ -994,7 +1027,6 @@ function annotateIGLLocusMetadata(){
   (DATA.IGLJ||[]).forEach(r=>{ const p=by.get(r.id); if(p){r.genomicOrder=p.genomicOrder;r.genomicOrientation=p.orientation;r.iglC=p.c;} });
   (DATA.IGLV||[]).forEach((r,i)=>{ if(r.genomicOrder==null) r.genomicOrder=i+1; if(r.genomicOrientation==null) r.genomicOrientation='direct'; });
 }
-annotateIGLLocusMetadata();
 
 /* Lambda secondary-rearrangement state mirrors the existing kappa state model,
    but uses the actual ordered IGL J-C cassettes. Only downstream J-C cassettes
